@@ -3,8 +3,8 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "author"
-version = "0.1.0"
+name = "auth101"
+version = "0.1.1"
 description = "Lightweight auth package for email/password, pluggable user schema and stores"
 readme = "README.md"
 authors = [ { name = "Elsai" } ]
