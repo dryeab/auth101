@@ -1,0 +1,2 @@
+passlib[argon2]
+pytest
