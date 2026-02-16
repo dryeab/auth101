@@ -1,5 +1,5 @@
-from author.auth import Authenticator
-from author.store import MemoryUserStore
+from auth101.auth import Authenticator
+from auth101.store import MemoryUserStore
 
 
 def test_register_and_authenticate():

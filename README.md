@@ -1,12 +1,12 @@
-# author
+# auth101
 
-`author` is a small Python package to provide email/password authentication with a pluggable user schema and pluggable user storage backends. It uses Argon2 via passlib for password hashing by default.
+`auth101` is a small Python package to provide email/password authentication with a pluggable user schema and pluggable user storage backends. It uses Argon2 via passlib for password hashing by default.
 
 Quick usage:
 
 ```py
-from author import Authenticator
-from author.models import User
+from auth101 import Authenticator
+from auth101.models import User
 
 # default in-memory store
 auth = Authenticator()
