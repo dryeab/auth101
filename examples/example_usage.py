@@ -4,8 +4,8 @@ Run this script from the project root to see registration and authentication flo
 """
 
 from auth101 import Authenticator
-from auth101.models import User
-from auth101.store import MemoryUserStore
+from auth101.core.models import User
+from auth101.core.persistence import MemoryUserStore
 
 
 def custom_user_factory(
