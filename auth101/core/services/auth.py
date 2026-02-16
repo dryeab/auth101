@@ -5,8 +5,8 @@ pluggable user factory (schema) and user store.
 """
 from typing import Callable, Optional
 from passlib.context import CryptContext
-from .models import User
-from .store import UserStore, MemoryUserStore
+from ..models import User
+from ..persistence import UserStore, MemoryUserStore
 
 
 # default password context: prefer argon2, fallback to bcrypt

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Optional
-from .models import User
+from ..models.models import User
 
 
 class UserStore(ABC):

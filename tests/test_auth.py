@@ -1,5 +1,5 @@
-from auth101.auth import Authenticator
-from auth101.store import MemoryUserStore
+from auth101.core.services.auth import Authenticator
+from auth101.core.persistence.base import MemoryUserStore
 
 
 def test_register_and_authenticate():

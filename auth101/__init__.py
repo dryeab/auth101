@@ -3,6 +3,6 @@
 Expose the main Authenticator class for convenience.
 """
 
-from .auth import Authenticator  # re-export
+from .core.services.auth import Authenticator  # re-export
 
 __all__ = ["Authenticator"]
