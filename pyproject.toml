@@ -9,7 +9,8 @@ description = "Lightweight auth package for email/password, pluggable user schem
 readme = "README.md"
 authors = [ { name = "Elsai" } ]
 dependencies = [
-    "passlib[argon2]"
+    "passlib[argon2]",
+    "pyjwt"
 ]
 
 [project.optional-dependencies]
