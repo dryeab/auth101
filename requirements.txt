@@ -1,3 +1,4 @@
 passlib[argon2]
 pytest
 pyjwt
+sqlalchemy
