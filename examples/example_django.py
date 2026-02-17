@@ -1,11 +1,12 @@
 """Example: Using auth101 with Django ORM for database persistence.
 
-This shows how to integrate auth101 into a Django project.
+This shows how to integrate auth101 into a Django project using both simplified
+and advanced approaches.
 
 Setup:
-1. Add this to your Django models.py
+1. Add the model to your Django models.py
 2. Run migrations
-3. Use DjangoUserStore with your model
+3. Use the simplified django_model parameter or DjangoUserStore
 """
 
 # ============================================
@@ -43,19 +44,18 @@ python manage.py migrate
 """
 
 # ============================================
-# Step 3: Use in your Django views or services
+# Step 3: Use in your Django views (SIMPLIFIED APPROACH)
 # ============================================
 """
 from auth101 import Authenticator
-from auth101.core.persistence import DjangoUserStore
 from myapp.models import AuthUser
 
 
-# Create the store with your Django model
-store = DjangoUserStore(AuthUser)
+# SIMPLIFIED: Just pass your Django model directly!
+auth = Authenticator(django_model=AuthUser)
 
-# Create authenticator
-auth = Authenticator(store=store)
+# That's it! No need to import or create DjangoUserStore
+
 
 # In a view:
 def register_view(request):
@@ -81,9 +81,9 @@ def login_view(request):
         return JsonResponse({'error': 'Invalid credentials'}, status=401)
 
 
-# With JWT tokens:
+# With JWT tokens (simplified):
 jwt_auth = Authenticator(
-    store=store,
+    django_model=AuthUser,
     jwt_secret_key=settings.SECRET_KEY,  # Use Django's SECRET_KEY
     jwt_expires_in_minutes=60
 )
@@ -102,6 +102,23 @@ def login_with_token_view(request):
         })
     else:
         return JsonResponse({'error': 'Invalid credentials'}, status=401)
+"""
+
+# ============================================
+# ADVANCED APPROACH: Using DjangoUserStore directly
+# ============================================
+"""
+If you need more control, you can still use DjangoUserStore:
+
+from auth101 import Authenticator
+from auth101.core.persistence import DjangoUserStore
+from myapp.models import AuthUser
+
+# Advanced: Create store explicitly
+store = DjangoUserStore(AuthUser)
+auth = Authenticator(store=store)
+
+# Rest of the code is the same...
 """
 
 print(__doc__)

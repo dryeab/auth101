@@ -78,12 +78,22 @@ if user_id:
 
 When initializing the `Authenticator`, you can configure:
 
+**Simplified configuration:**
+- `db_url`: Database connection string for SQLAlchemy (e.g., "postgresql://user:pass@localhost/db")
+- `django_model`: Django model class for DjangoUserStore
+- `auto_create_tables`: Automatically create database tables (for SQLAlchemy, default: False)
+
+**Advanced configuration:**
 - `store`: User storage backend (default: `MemoryUserStore`)
 - `user_factory`: Factory function to create user instances
 - `pwd_ctx`: Password hashing context (default: Argon2)
+
+**JWT token configuration:**
 - `jwt_secret_key`: Secret key for JWT signing (required for JWT features)
 - `jwt_algorithm`: JWT algorithm (default: "HS256")
 - `jwt_expires_in_minutes`: Token expiration time in minutes (default: 60)
+
+**Note:** You can only provide one of `store`, `db_url`, or `django_model`. If none are provided, an in-memory store is used by default.
 
 ## Database Persistence
 
@@ -95,15 +105,33 @@ Install SQLAlchemy support:
 pip install auth101[sqlalchemy]
 ```
 
-Use with any SQL database:
+**Simplified approach** - just pass a connection string:
+
+```py
+from auth101 import Authenticator
+
+# Simply pass your database URL!
+auth = Authenticator(
+    db_url="postgresql://user:pass@localhost/mydb",
+    auto_create_tables=True  # Automatically create tables
+)
+
+user = auth.register("alice@example.com", "password123")
+```
+
+**Advanced approach** - for custom engine configuration:
 
 ```py
 from sqlalchemy import create_engine
 from auth101 import Authenticator
 from auth101.core.persistence import SQLAlchemyUserStore
 
-# Create engine (SQLite example)
-engine = create_engine("sqlite:///auth.db")
+# Create engine with custom options
+engine = create_engine(
+    "postgresql://user:pass@localhost/mydb",
+    pool_size=10,
+    max_overflow=20
+)
 
 # Create store and tables
 store = SQLAlchemyUserStore(engine)
@@ -150,6 +178,22 @@ python manage.py migrate
 
 3. Use in your Django views:
 
+**Simplified approach**:
+
+```py
+from auth101 import Authenticator
+from myapp.models import AuthUser
+
+# Just pass your Django model!
+auth = Authenticator(django_model=AuthUser)
+
+# In your view:
+user = auth.register(email, password)
+authenticated = auth.authenticate(email, password)
+```
+
+**Advanced approach** - if you need explicit store control:
+
 ```py
 from auth101 import Authenticator
 from auth101.core.persistence import DjangoUserStore
@@ -163,4 +207,101 @@ user = auth.register(email, password)
 authenticated = auth.authenticate(email, password)
 ```
 
-See tests and examples for more usage patterns.
+## Framework Integration Examples
+
+### FastAPI
+
+```py
+from fastapi import FastAPI, HTTPException, Depends
+from auth101 import Authenticator
+from auth101.core.security import get_user_id_from_token
+
+# Initialize with database
+auth = Authenticator(
+    db_url="postgresql://user:pass@localhost/db",
+    auto_create_tables=True,
+    jwt_secret_key="your-secret-key",
+    jwt_expires_in_minutes=60
+)
+
+app = FastAPI()
+
+@app.post("/register")
+async def register(email: str, password: str):
+    try:
+        user, token = auth.register_with_token(email, password)
+        return {"user_id": user.id, "token": token}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+@app.post("/login")
+async def login(email: str, password: str):
+    result = auth.authenticate_with_token(email, password)
+    if not result:
+        raise HTTPException(401, "Invalid credentials")
+    user, token = result
+    return {"token": token}
+
+# Protected route
+def get_current_user(token: str):
+    user_id = get_user_id_from_token(token, auth.jwt_secret_key)
+    if not user_id:
+        raise HTTPException(401, "Invalid token")
+    return user_id
+
+@app.get("/protected")
+async def protected(user_id: str = Depends(get_current_user)):
+    return {"message": f"Hello user {user_id}"}
+```
+
+### Flask
+
+```py
+from flask import Flask, request, jsonify
+from auth101 import Authenticator
+from auth101.core.security import get_user_id_from_token
+from functools import wraps
+
+# Initialize with database
+auth = Authenticator(
+    db_url="sqlite:///auth.db",
+    auto_create_tables=True,
+    jwt_secret_key="your-secret-key"
+)
+
+app = Flask(__name__)
+
+# Protected route decorator
+def token_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        token = request.headers.get('Authorization', '').replace('Bearer ', '')
+        user_id = get_user_id_from_token(token, auth.jwt_secret_key)
+        if not user_id:
+            return jsonify({"error": "Invalid token"}), 401
+        return f(user_id, *args, **kwargs)
+    return decorated
+
+@app.route('/register', methods=['POST'])
+def register():
+    data = request.json
+    try:
+        user, token = auth.register_with_token(data['email'], data['password'])
+        return jsonify({"user_id": user.id, "token": token})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+@app.route('/login', methods=['POST'])
+def login():
+    data = request.json
+    result = auth.authenticate_with_token(data['email'], data['password'])
+    if not result:
+        return jsonify({"error": "Invalid credentials"}), 401
+    user, token = result
+    return jsonify({"token": token})
+
+@app.route('/protected')
+@token_required
+def protected(user_id):
+    return jsonify({"message": f"Hello user {user_id}"})
+```

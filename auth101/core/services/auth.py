@@ -3,7 +3,7 @@
 Provides Authenticator which handles registration and authentication with
 pluggable user factory (schema) and user store.
 """
-from typing import Callable, Optional, Tuple
+from typing import Callable, Optional, Tuple, Any
 from passlib.context import CryptContext
 from ..models import User
 from ..persistence import UserStore, MemoryUserStore
@@ -14,23 +14,78 @@ from ..security.tokens import create_token
 class Authenticator:
     """Manage user registration/authentication.
 
-    - store: implements UserStore (default: MemoryUserStore)
-    - user_factory: callable(**kwargs) -> User instance (default: models.User)
-    - jwt_secret_key: secret key for JWT token signing (optional)
-    - jwt_algorithm: JWT algorithm (default: HS256)
-    - jwt_expires_in_minutes: token expiration time in minutes (default: 60)
+    Simplified usage with connection string:
+        auth = Authenticator(db_url="sqlite:///auth.db", auto_create_tables=True)
+    
+    Simplified usage with Django:
+        auth = Authenticator(django_model=AuthUser)
+    
+    Advanced usage with custom store:
+        auth = Authenticator(store=custom_store)
+
+    Parameters:
+        - store: implements UserStore (default: MemoryUserStore)
+        - db_url: database connection string for SQLAlchemy (e.g. "postgresql://user:pass@localhost/db")
+        - django_model: Django model class for DjangoUserStore
+        - auto_create_tables: automatically create database tables (for SQLAlchemy, default: False)
+        - user_factory: callable(**kwargs) -> User instance (default: models.User)
+        - pwd_ctx: password hashing context (default: Argon2)
+        - jwt_secret_key: secret key for JWT token signing (optional)
+        - jwt_algorithm: JWT algorithm (default: HS256)
+        - jwt_expires_in_minutes: token expiration time in minutes (default: 60)
     """
 
     def __init__(
         self, 
-        store: Optional[UserStore] = None, 
+        store: Optional[UserStore] = None,
+        db_url: Optional[str] = None,
+        django_model: Optional[Any] = None,
+        auto_create_tables: bool = False,
         user_factory: Optional[Callable] = None, 
         pwd_ctx: Optional[CryptContext] = None,
         jwt_secret_key: Optional[str] = None,
         jwt_algorithm: str = "HS256",
         jwt_expires_in_minutes: int = 60
     ):
-        self.store = store or MemoryUserStore()
+        # Validate parameters
+        provided_options = sum([
+            store is not None,
+            db_url is not None,
+            django_model is not None
+        ])
+        
+        if provided_options > 1:
+            raise ValueError(
+                "Only one of 'store', 'db_url', or 'django_model' can be provided"
+            )
+        
+        # Auto-configure store based on parameters
+        if db_url:
+            try:
+                from sqlalchemy import create_engine
+                from ..persistence import SQLAlchemyUserStore
+            except ImportError:
+                raise ImportError(
+                    "SQLAlchemy is required for db_url. "
+                    "Install with: pip install auth101[sqlalchemy]"
+                )
+            engine = create_engine(db_url)
+            store = SQLAlchemyUserStore(engine)
+            if auto_create_tables:
+                store.create_tables()
+        elif django_model:
+            try:
+                from ..persistence import DjangoUserStore
+            except ImportError:
+                raise ImportError(
+                    "Django is required for django_model. "
+                    "Install with: pip install auth101[django]"
+                )
+            store = DjangoUserStore(django_model)
+        elif store is None:
+            store = MemoryUserStore()
+        
+        self.store = store
         self.user_factory = user_factory or (lambda **kwargs: User(**kwargs))
         self.pwd_ctx = pwd_ctx or DEFAULT_PWD_CTX
         self.jwt_secret_key = jwt_secret_key
