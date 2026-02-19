@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "auth101"
-version = "0.1.1"
-description = "Lightweight auth package for email/password, pluggable user schema and stores"
+version = "0.2.0"
+description = "Simple email/password authentication for Django, FastAPI, and Flask"
 readme = "README.md"
 authors = [ { name = "Elsai" } ]
 dependencies = [
@@ -14,6 +14,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev        = ["pytest"]
 sqlalchemy = ["sqlalchemy"]
-django = []
+fastapi    = ["fastapi", "pydantic"]
+flask      = ["flask"]
+django     = ["django"]
+all        = ["sqlalchemy", "fastapi", "pydantic", "flask", "django"]

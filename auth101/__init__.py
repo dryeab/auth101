@@ -1,8 +1,5 @@
-"""Top-level package for auth101.
+"""auth101 — Simple email/password authentication for Python."""
 
-Expose the main Authenticator class for convenience.
-"""
+from .auth101 import Auth101
 
-from .core.services.auth import Authenticator  # re-export
-
-__all__ = ["Authenticator"]
+__all__ = ["Auth101"]
