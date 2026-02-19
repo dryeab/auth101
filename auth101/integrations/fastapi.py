@@ -27,26 +27,25 @@ To protect your own routes, use the provided dependency::
         return {"email": user.email}
 """
 
-from __future__ import annotations
+# from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
 
 if TYPE_CHECKING:
     from ..auth101 import Auth101
 
+class EmailPasswordBody(BaseModel):
+    email: str
+    password: str
+
 
 def create_router(auth: "Auth101"):
-    try:
-        from fastapi import APIRouter, HTTPException, Request
-        from pydantic import BaseModel
-    except ImportError:
-        raise ImportError("FastAPI is required: pip install fastapi")
 
     router = APIRouter()
 
-    class EmailPasswordBody(BaseModel):
-        email: str
-        password: str
 
     @router.post("/sign-up/email")
     async def sign_up(body: EmailPasswordBody):
