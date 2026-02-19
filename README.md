@@ -1,307 +1,288 @@
 # auth101
 
-`auth101` is a small Python package to provide email/password authentication with a pluggable user schema and pluggable user storage backends. It uses Argon2 via passlib for password hashing by default and includes JWT token generation for authenticated sessions.
+Simple email/password authentication for Django, FastAPI, and Flask.
+
+Configure once, mount anywhere. `auth101` handles password hashing (Argon2), JWT tokens, and user storage so you can add authentication to any Python web app in minutes.
 
 ## Features
 
-- Email/password authentication
-- Secure password hashing with Argon2
+- Email/password sign-up, sign-in, sign-out, and session verification
+- Secure password hashing with Argon2 (bcrypt fallback)
 - JWT token generation and verification
-- Pluggable user schema and storage backends
-- In-memory storage for development
-- **SQLAlchemy support** for SQL database persistence
-- **Django ORM support** for Django projects
+- Built-in framework integrations for **FastAPI**, **Flask**, and **Django**
+- Pluggable storage backends: in-memory, **SQLAlchemy**, or **Django ORM**
 
-## Quick usage
-
-### Basic Authentication
-
-```py
-from auth101 import Authenticator
-from auth101.models import User
-
-# default in-memory store
-auth = Authenticator()
-user = auth.register("alice@example.com", "s3cr3t", full_name="Alice")
-assert auth.authenticate("alice@example.com", "s3cr3t")
-
-# provide your own factory to accept a different user schema
-def my_user_factory(**kwargs):
-    return User(**kwargs)
-
-auth2 = Authenticator(user_factory=my_user_factory)
-```
-
-### JWT Token Authentication
-
-```py
-from auth101 import Authenticator
-
-# Configure authenticator with JWT support
-auth = Authenticator(
-    jwt_secret_key="your-secret-key-change-in-production",
-    jwt_expires_in_minutes=60,  # Token expires in 60 minutes
-    jwt_algorithm="HS256"  # Optional, defaults to HS256
-)
-
-# Register a new user and get JWT token
-user, token = auth.register_with_token("bob@example.com", "password123")
-print(f"Token: {token}")
-
-# Authenticate existing user and get JWT token
-result = auth.authenticate_with_token("bob@example.com", "password123")
-if result:
-    user, token = result
-    print(f"User authenticated: {user.email}")
-    print(f"Token: {token}")
-```
-
-### Token Verification
-
-```py
-from auth101.core.security import verify_token, get_user_id_from_token
-
-# Verify a token
-payload = verify_token(token, "your-secret-key")
-if payload:
-    print(f"Token valid, user_id: {payload['sub']}")
-else:
-    print("Token invalid or expired")
-
-# Extract user_id from token
-user_id = get_user_id_from_token(token, "your-secret-key")
-if user_id:
-    print(f"User ID: {user_id}")
-```
-
-## Configuration Options
-
-When initializing the `Authenticator`, you can configure:
-
-**Simplified configuration:**
-- `db_url`: Database connection string for SQLAlchemy (e.g., "postgresql://user:pass@localhost/db")
-- `django_model`: Django model class for DjangoUserStore
-- `auto_create_tables`: Automatically create database tables (for SQLAlchemy, default: False)
-
-**Advanced configuration:**
-- `store`: User storage backend (default: `MemoryUserStore`)
-- `user_factory`: Factory function to create user instances
-- `pwd_ctx`: Password hashing context (default: Argon2)
-
-**JWT token configuration:**
-- `jwt_secret_key`: Secret key for JWT signing (required for JWT features)
-- `jwt_algorithm`: JWT algorithm (default: "HS256")
-- `jwt_expires_in_minutes`: Token expiration time in minutes (default: 60)
-
-**Note:** You can only provide one of `store`, `db_url`, or `django_model`. If none are provided, an in-memory store is used by default.
-
-## Database Persistence
-
-### SQLAlchemy Support
-
-Install SQLAlchemy support:
+## Installation
 
 ```bash
-pip install auth101[sqlalchemy]
+pip install auth101
 ```
 
-**Simplified approach** - just pass a connection string:
+With extras for your framework and database:
 
-```py
-from auth101 import Authenticator
+```bash
+pip install auth101[fastapi]      # FastAPI + Pydantic
+pip install auth101[flask]        # Flask
+pip install auth101[django]       # Django
+pip install auth101[sqlalchemy]   # SQLAlchemy (any SQL database)
+pip install auth101[all]          # Everything
+```
 
-# Simply pass your database URL!
-auth = Authenticator(
-    db_url="postgresql://user:pass@localhost/mydb",
-    auto_create_tables=True  # Automatically create tables
+## Quick Start
+
+```python
+from auth101 import Auth101
+
+auth = Auth101(secret="change-me-in-production")
+
+# Sign up
+result = auth.sign_up("alice@example.com", "s3cr3t")
+# {"user": {"id": "...", "email": "alice@example.com", "is_active": true}, "token": "..."}
+
+# Sign in
+result = auth.sign_in("alice@example.com", "s3cr3t")
+# {"user": {...}, "token": "..."}
+
+# Get session from token
+session = auth.get_session(result["token"])
+# {"user": {"id": "...", "email": "alice@example.com", "is_active": true}}
+
+# Sign out (validates the token; client discards it)
+auth.sign_out(result["token"])
+# {"success": true}
+```
+
+## Configuration
+
+```python
+auth = Auth101(
+    secret="your-secret-key",       # Required — used to sign JWT tokens
+    db_url="sqlite:///auth.db",     # SQLAlchemy database URL (optional)
+    django_model=AuthUser,          # Django model class (optional)
+    token_expires_in=60 * 24 * 7,   # Token lifetime in minutes (default: 7 days)
+)
+```
+
+| Parameter | Description |
+|---|---|
+| `secret` | **Required.** Secret key for signing JWT tokens. |
+| `db_url` | SQLAlchemy connection string (e.g. `"postgresql://user:pass@localhost/db"`). Creates tables automatically. |
+| `django_model` | Django model class with `id`, `email`, `password_hash`, `is_active` fields. |
+| `token_expires_in` | Token expiration in minutes. Default: `10080` (7 days). |
+
+> **Note:** Provide at most one of `db_url` or `django_model`. If neither is given, an in-memory store is used (great for tests and demos).
+
+## Core API
+
+All methods return plain dicts, so they work with any framework or without one.
+
+### `auth.sign_up(email, password)`
+
+Register a new user. Returns `{"user": {...}, "token": "..."}` on success.
+
+### `auth.sign_in(email, password)`
+
+Authenticate an existing user. Returns `{"user": {...}, "token": "..."}` on success.
+
+### `auth.sign_out(token)`
+
+Validate a token and acknowledge sign-out. Returns `{"success": True}`. The client is responsible for discarding the token (JWT is stateless).
+
+### `auth.get_session(token)`
+
+Return the user associated with a token. Returns `{"user": {...}}` on success.
+
+### `auth.verify_token(token)`
+
+Verify a bearer token and return the corresponding `User` object, or `None`.
+
+### Error Responses
+
+On failure, methods return `{"error": {"message": "...", "code": "..."}}` with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| `VALIDATION_ERROR` | Missing or invalid email/password |
+| `USER_EXISTS` | Email already registered |
+| `INVALID_CREDENTIALS` | Wrong email or password |
+| `INVALID_TOKEN` | Token is malformed or expired |
+| `UNAUTHORIZED` | No valid token provided |
+| `USER_NOT_FOUND` | Token valid but user no longer exists |
+
+## Framework Integrations
+
+### FastAPI
+
+```bash
+pip install auth101[fastapi] sqlalchemy
+```
+
+```python
+from fastapi import Depends, FastAPI
+from auth101 import Auth101
+
+auth = Auth101(
+    secret="change-me-in-production",
+    db_url="sqlite:///auth.db",
 )
 
-user = auth.register("alice@example.com", "password123")
+app = FastAPI()
+
+# Mount auth endpoints: POST /auth/sign-up/email, /auth/sign-in/email,
+#                       POST /auth/sign-out, GET /auth/session
+app.include_router(auth.fastapi_router(), prefix="/auth", tags=["auth"])
+
+# Dependency that resolves to the authenticated User or raises 401
+CurrentUser = auth.fastapi_current_user()
+
+@app.get("/me")
+async def me(user=Depends(CurrentUser)):
+    return {"id": user.id, "email": user.email}
 ```
 
-**Advanced approach** - for custom engine configuration:
+### Flask
 
-```py
-from sqlalchemy import create_engine
-from auth101 import Authenticator
-from auth101.core.persistence import SQLAlchemyUserStore
+```bash
+pip install auth101[flask] sqlalchemy
+```
 
-# Create engine with custom options
-engine = create_engine(
-    "postgresql://user:pass@localhost/mydb",
-    pool_size=10,
-    max_overflow=20
+```python
+from flask import Flask, g, jsonify
+from auth101 import Auth101
+
+auth = Auth101(
+    secret="change-me-in-production",
+    db_url="sqlite:///auth.db",
 )
 
-# Create store and tables
-store = SQLAlchemyUserStore(engine)
-store.create_tables()
+app = Flask(__name__)
 
-# Use with authenticator
-auth = Authenticator(store=store)
-user = auth.register("alice@example.com", "password123")
+# Mount auth endpoints under /auth
+app.register_blueprint(auth.flask_blueprint(), url_prefix="/auth")
+
+# Decorator that sets g.auth_user or returns 401
+login_required = auth.flask_login_required()
+
+@app.get("/me")
+@login_required
+def me():
+    return jsonify({"id": g.auth_user.id, "email": g.auth_user.email})
 ```
 
-Works with any SQLAlchemy-supported database: PostgreSQL, MySQL, SQLite, etc.
-
-### Django Support
-
-Install for Django:
+### Django
 
 ```bash
 pip install auth101[django]
 ```
 
-1. Add model to your Django app:
+**1. Create your model** (`myapp/models.py`):
 
-```py
-from django.db import models
+```python
 import uuid
+from django.db import models
 
 class AuthUser(models.Model):
-    id = models.CharField(max_length=36, primary_key=True, 
-                         default=lambda: str(uuid.uuid4()))
-    email = models.EmailField(unique=True, db_index=True)
+    id            = models.CharField(max_length=36, primary_key=True,
+                                     default=lambda: str(uuid.uuid4()))
+    email         = models.EmailField(unique=True, db_index=True)
     password_hash = models.CharField(max_length=255)
-    is_active = models.BooleanField(default=True)
-    
+    is_active     = models.BooleanField(default=True)
+
     class Meta:
-        db_table = 'auth_users'
+        db_table = "auth_users"
 ```
 
-2. Run migrations:
+Then run `python manage.py makemigrations && python manage.py migrate`.
 
-```bash
-python manage.py makemigrations
-python manage.py migrate
-```
+**2. Configure auth101** (`myapp/auth.py`):
 
-3. Use in your Django views:
-
-**Simplified approach**:
-
-```py
-from auth101 import Authenticator
+```python
+from django.conf import settings
+from auth101 import Auth101
 from myapp.models import AuthUser
 
-# Just pass your Django model!
-auth = Authenticator(django_model=AuthUser)
-
-# In your view:
-user = auth.register(email, password)
-authenticated = auth.authenticate(email, password)
-```
-
-**Advanced approach** - if you need explicit store control:
-
-```py
-from auth101 import Authenticator
-from auth101.core.persistence import DjangoUserStore
-from myapp.models import AuthUser
-
-store = DjangoUserStore(AuthUser)
-auth = Authenticator(store=store)
-
-# In your view:
-user = auth.register(email, password)
-authenticated = auth.authenticate(email, password)
-```
-
-## Framework Integration Examples
-
-### FastAPI
-
-```py
-from fastapi import FastAPI, HTTPException, Depends
-from auth101 import Authenticator
-from auth101.core.security import get_user_id_from_token
-
-# Initialize with database
-auth = Authenticator(
-    db_url="postgresql://user:pass@localhost/db",
-    auto_create_tables=True,
-    jwt_secret_key="your-secret-key",
-    jwt_expires_in_minutes=60
+auth = Auth101(
+    secret=settings.SECRET_KEY,
+    django_model=AuthUser,
 )
 
-app = FastAPI()
-
-@app.post("/register")
-async def register(email: str, password: str):
-    try:
-        user, token = auth.register_with_token(email, password)
-        return {"user_id": user.id, "token": token}
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-@app.post("/login")
-async def login(email: str, password: str):
-    result = auth.authenticate_with_token(email, password)
-    if not result:
-        raise HTTPException(401, "Invalid credentials")
-    user, token = result
-    return {"token": token}
-
-# Protected route
-def get_current_user(token: str):
-    user_id = get_user_id_from_token(token, auth.jwt_secret_key)
-    if not user_id:
-        raise HTTPException(401, "Invalid token")
-    return user_id
-
-@app.get("/protected")
-async def protected(user_id: str = Depends(get_current_user)):
-    return {"message": f"Hello user {user_id}"}
+Auth101Middleware = auth.get_django_middleware()
+login_required = auth.django_login_required()
 ```
 
-### Flask
+**3. Add middleware** (`settings.py`):
 
-```py
-from flask import Flask, request, jsonify
-from auth101 import Authenticator
-from auth101.core.security import get_user_id_from_token
-from functools import wraps
+```python
+MIDDLEWARE = [
+    "myapp.auth.Auth101Middleware",   # sets request.auth_user on every request
+    ...
+]
+```
 
-# Initialize with database
-auth = Authenticator(
-    db_url="sqlite:///auth.db",
-    auto_create_tables=True,
-    jwt_secret_key="your-secret-key"
+**4. Mount URLs** (`urls.py`):
+
+```python
+from django.urls import include, path
+from myapp.auth import auth
+
+urlpatterns = [
+    path("auth/", include(auth.django_urls())),
+    ...
+]
+```
+
+**5. Protect views** (`myapp/views.py`):
+
+```python
+from django.http import JsonResponse
+from myapp.auth import login_required
+
+@login_required
+def profile(request):
+    return JsonResponse({"email": request.auth_user.email})
+```
+
+## Auth Endpoints
+
+All framework integrations expose the same four endpoints (relative to the mount prefix):
+
+| Method | Path | Body / Header | Response |
+|---|---|---|---|
+| POST | `/sign-up/email` | `{"email": "...", "password": "..."}` | `{"user": {...}, "token": "..."}` |
+| POST | `/sign-in/email` | `{"email": "...", "password": "..."}` | `{"user": {...}, "token": "..."}` |
+| POST | `/sign-out` | `Authorization: Bearer <token>` | `{"success": true}` |
+| GET | `/session` | `Authorization: Bearer <token>` | `{"user": {...}}` |
+
+## Database Persistence
+
+### SQLAlchemy
+
+Pass a `db_url` and tables are created automatically:
+
+```python
+auth = Auth101(
+    secret="...",
+    db_url="postgresql://user:pass@localhost/mydb",
 )
-
-app = Flask(__name__)
-
-# Protected route decorator
-def token_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        token = request.headers.get('Authorization', '').replace('Bearer ', '')
-        user_id = get_user_id_from_token(token, auth.jwt_secret_key)
-        if not user_id:
-            return jsonify({"error": "Invalid token"}), 401
-        return f(user_id, *args, **kwargs)
-    return decorated
-
-@app.route('/register', methods=['POST'])
-def register():
-    data = request.json
-    try:
-        user, token = auth.register_with_token(data['email'], data['password'])
-        return jsonify({"user_id": user.id, "token": token})
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-
-@app.route('/login', methods=['POST'])
-def login():
-    data = request.json
-    result = auth.authenticate_with_token(data['email'], data['password'])
-    if not result:
-        return jsonify({"error": "Invalid credentials"}), 401
-    user, token = result
-    return jsonify({"token": token})
-
-@app.route('/protected')
-@token_required
-def protected(user_id):
-    return jsonify({"message": f"Hello user {user_id}"})
 ```
+
+Works with any SQLAlchemy-supported database: PostgreSQL, MySQL, SQLite, etc.
+
+### Django ORM
+
+Pass a `django_model` with the required fields (`id`, `email`, `password_hash`, `is_active`):
+
+```python
+auth = Auth101(
+    secret=settings.SECRET_KEY,
+    django_model=AuthUser,
+)
+```
+
+### In-Memory (default)
+
+When no `db_url` or `django_model` is provided, an in-memory store is used. Useful for testing and quick demos -- data is lost when the process exits.
+
+## License
+
+MIT
