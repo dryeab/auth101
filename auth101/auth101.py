@@ -49,7 +49,8 @@ class Auth101:
 
         Raises:
             ValueError: If secret is missing, neither db_url nor django_model are provided,
-                       or both db_url and django_model are provided
+                       both db_url and django_model are provided, or if the database
+                       connection/initialization fails
             ImportError: If SQLAlchemy is not installed when db_url is provided
         """
         if not secret:
@@ -65,9 +66,25 @@ class Auth101:
                 from .core.persistence.sqlalchemy_store import SQLAlchemyUserStore
             except ImportError:
                 raise ImportError("SQLAlchemy is required for db_url: pip install sqlalchemy")
-            engine = create_engine(db_url)
-            store: UserStore = SQLAlchemyUserStore(engine)
-            store.create_tables()
+            
+            try:
+                engine = create_engine(db_url)
+                store: UserStore = SQLAlchemyUserStore(engine)
+                store.create_tables()
+            except Exception as e:
+                # Catch any SQLAlchemy or database connection errors
+                error_msg = str(e)
+                if "could not connect" in error_msg.lower() or "connection refused" in error_msg.lower():
+                    raise ValueError(f"Failed to connect to database at '{db_url}': {error_msg}") from e
+                elif "no such database" in error_msg.lower() or "unknown database" in error_msg.lower():
+                    raise ValueError(f"Database does not exist at '{db_url}': {error_msg}") from e
+                elif "access denied" in error_msg.lower() or "authentication failed" in error_msg.lower():
+                    raise ValueError(f"Authentication failed for database at '{db_url}': {error_msg}") from e
+                elif "permission denied" in error_msg.lower():
+                    raise ValueError(f"Insufficient permissions for database at '{db_url}': {error_msg}") from e
+                else:
+                    # For any other error, provide a generic but helpful message
+                    raise ValueError(f"Failed to initialize database at '{db_url}': {error_msg}") from e
         elif django_model is not None:
             from .core.persistence.django_store import DjangoUserStore
 

@@ -162,3 +162,8 @@ def test_only_one_db_option():
 def test_db_url_or_django_model_required():
     with pytest.raises(ValueError, match="Either 'db_url' or 'django_model' must be provided"):
         Auth101(secret="secret-key-for-testing-purposes!!")
+
+
+def test_invalid_db_url():
+    with pytest.raises(ValueError, match="Failed to initialize database"):
+        Auth101(secret="secret-key-for-testing-purposes!!", db_url="not-a-valid-url")
