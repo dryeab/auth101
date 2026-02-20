@@ -3,11 +3,11 @@
 from typing import Any, Dict, Optional
 
 from .helpers import error_response, user_to_dict
-from .models.models import User
-from .persistence.base import UserStore
-from .security.hashing import DEFAULT_PWD_CTX, hash_password, verify_password
-from .security.tokens import create_token
-from .security.tokens import verify_token as jwt_verify
+from ..models.models import User
+from ..persistence.base import UserStore
+from ..security.hashing import DEFAULT_PWD_CTX, hash_password, verify_password
+from ..security.tokens import create_token
+from ..security.tokens import verify_token as jwt_verify
 
 
 class AuthService:

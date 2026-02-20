@@ -24,7 +24,7 @@ Endpoints (relative to mount prefix):
 
 from typing import Any, Dict, Optional
 
-from .core.auth_service import AuthService
+from .core.service.auth_service import AuthService
 from .core.models.models import User
 from .core.persistence.base import UserStore
 

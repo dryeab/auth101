@@ -2,7 +2,7 @@
 
 from typing import Any, Dict
 
-from .models.models import User
+from ..models.models import User
 
 
 def error_response(message: str, code: str) -> Dict[str, Any]:
