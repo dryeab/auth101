@@ -12,7 +12,7 @@ from auth101.core.security.tokens import verify_token
 # ── sign_up ───────────────────────────────────────────────────────────────────
 
 def test_sign_up_success():
-    auth = Auth101(secret="test-secret-key-32bytes-padding!!")
+    auth = Auth101(secret="test-secret-key-32bytes-padding!!", db_url="sqlite:///:memory:")
     result = auth.sign_up("alice@example.com", "hunter2")
 
     assert "error" not in result
@@ -25,7 +25,7 @@ def test_sign_up_success():
 
 
 def test_sign_up_duplicate():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     auth.sign_up("a@b.com", "pass")
     result = auth.sign_up("a@b.com", "pass")
 
@@ -34,13 +34,13 @@ def test_sign_up_duplicate():
 
 
 def test_sign_up_missing_fields():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     assert auth.sign_up("", "pass")["error"]["code"] == "VALIDATION_ERROR"
     assert auth.sign_up("a@b.com", "")["error"]["code"] == "VALIDATION_ERROR"
 
 
 def test_sign_up_email_is_normalised():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     result = auth.sign_up("  Alice@Example.COM  ", "pass")
     assert result["user"]["email"] == "alice@example.com"
 
@@ -48,7 +48,7 @@ def test_sign_up_email_is_normalised():
 # ── sign_in ───────────────────────────────────────────────────────────────────
 
 def test_sign_in_success():
-    auth = Auth101(secret="test-secret-key-32bytes-padding!!")
+    auth = Auth101(secret="test-secret-key-32bytes-padding!!", db_url="sqlite:///:memory:")
     auth.sign_up("bob@example.com", "s3cret")
     result = auth.sign_in("bob@example.com", "s3cret")
 
@@ -58,7 +58,7 @@ def test_sign_in_success():
 
 
 def test_sign_in_wrong_password():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     auth.sign_up("c@d.com", "right")
     result = auth.sign_in("c@d.com", "wrong")
 
@@ -66,7 +66,7 @@ def test_sign_in_wrong_password():
 
 
 def test_sign_in_unknown_user():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     result = auth.sign_in("nobody@example.com", "pass")
     assert result["error"]["code"] == "INVALID_CREDENTIALS"
 
@@ -74,14 +74,14 @@ def test_sign_in_unknown_user():
 # ── sign_out ──────────────────────────────────────────────────────────────────
 
 def test_sign_out_valid_token():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     token = auth.sign_up("e@f.com", "pass")["token"]
     result = auth.sign_out(token)
     assert result == {"success": True}
 
 
 def test_sign_out_invalid_token():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     result = auth.sign_out("not.a.valid.token")
     assert result["error"]["code"] == "INVALID_TOKEN"
 
@@ -89,7 +89,7 @@ def test_sign_out_invalid_token():
 # ── get_session ───────────────────────────────────────────────────────────────
 
 def test_get_session_valid():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     token = auth.sign_up("g@h.com", "pass")["token"]
     result = auth.get_session(token)
 
@@ -98,7 +98,7 @@ def test_get_session_valid():
 
 
 def test_get_session_invalid_token():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     result = auth.get_session("bad.token.here")
     assert result["error"]["code"] == "UNAUTHORIZED"
 
@@ -106,7 +106,7 @@ def test_get_session_invalid_token():
 # ── verify_token ──────────────────────────────────────────────────────────────
 
 def test_verify_token_returns_user():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     token = auth.sign_up("i@j.com", "pass")["token"]
     user = auth.verify_token(token)
     assert user is not None
@@ -114,7 +114,7 @@ def test_verify_token_returns_user():
 
 
 def test_verify_token_bad_returns_none():
-    auth = Auth101(secret="secret-key-for-testing-purposes!!")
+    auth = Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///:memory:")
     assert auth.verify_token("garbage") is None
 
 
@@ -157,3 +157,8 @@ def test_secret_required():
 def test_only_one_db_option():
     with pytest.raises(ValueError):
         Auth101(secret="secret-key-for-testing-purposes!!", db_url="sqlite:///x.db", django_model=object())
+
+
+def test_db_url_or_django_model_required():
+    with pytest.raises(ValueError, match="Either 'db_url' or 'django_model' must be provided"):
+        Auth101(secret="secret-key-for-testing-purposes!!")

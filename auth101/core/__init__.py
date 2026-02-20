@@ -1,4 +1,4 @@
 from .models import User
-from .persistence.base import MemoryUserStore, UserStore
+from .persistence.base import UserStore
 
-__all__ = ["User", "UserStore", "MemoryUserStore"]
+__all__ = ["User", "UserStore"]

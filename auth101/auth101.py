@@ -26,7 +26,7 @@ from typing import Any, Dict, Optional
 
 from .core.auth_service import AuthService
 from .core.models.models import User
-from .core.persistence.base import MemoryUserStore, UserStore
+from .core.persistence.base import UserStore
 
 
 class Auth101:
@@ -43,12 +43,13 @@ class Auth101:
 
         Args:
             secret: Secret key for JWT token signing (required)
-            db_url: SQLAlchemy database URL (optional, mutually exclusive with django_model)
-            django_model: Django model class (optional, mutually exclusive with db_url)
+            db_url: SQLAlchemy database URL (either db_url or django_model is required)
+            django_model: Django model class (either db_url or django_model is required)
             token_expires_in: Token expiration time in minutes (default: 7 days)
 
         Raises:
-            ValueError: If secret is missing or both db_url and django_model are provided
+            ValueError: If secret is missing, neither db_url nor django_model are provided,
+                       or both db_url and django_model are provided
             ImportError: If SQLAlchemy is not installed when db_url is provided
         """
         if not secret:
@@ -72,7 +73,10 @@ class Auth101:
 
             store = DjangoUserStore(django_model)
         else:
-            store = MemoryUserStore()
+            raise ValueError(
+                "Either 'db_url' or 'django_model' must be provided. "
+                "For in-memory testing, use db_url='sqlite:///:memory:'"
+            )
 
         self._service = AuthService(store, secret, token_expires_in)
         self._store = store  # Exposed for testing/advanced usage

@@ -10,7 +10,7 @@ Configure once, mount anywhere. `auth101` handles password hashing (Argon2), JWT
 - Secure password hashing with Argon2 (bcrypt fallback)
 - JWT token generation and verification
 - Built-in framework integrations for **FastAPI**, **Flask**, and **Django**
-- Pluggable storage backends: in-memory, **SQLAlchemy**, or **Django ORM**
+- Pluggable storage backends: **SQLAlchemy** or **Django ORM**
 
 ## Installation
 
@@ -33,7 +33,11 @@ pip install auth101[all]          # Everything
 ```python
 from auth101 import Auth101
 
-auth = Auth101(secret="change-me-in-production")
+# Database connection is required
+auth = Auth101(
+    secret="change-me-in-production",
+    db_url="sqlite:///auth.db",  # or use sqlite:///:memory: for testing
+)
 
 # Sign up
 result = auth.sign_up("alice@example.com", "s3cr3t")
@@ -57,8 +61,8 @@ auth.sign_out(result["token"])
 ```python
 auth = Auth101(
     secret="your-secret-key",       # Required — used to sign JWT tokens
-    db_url="sqlite:///auth.db",     # SQLAlchemy database URL (optional)
-    django_model=AuthUser,          # Django model class (optional)
+    db_url="sqlite:///auth.db",     # SQLAlchemy database URL (optional, but either db_url or django_model required)
+    django_model=AuthUser,          # Django model class (optional, but either db_url or django_model required)
     token_expires_in=60 * 24 * 7,   # Token lifetime in minutes (default: 7 days)
 )
 ```
@@ -66,11 +70,11 @@ auth = Auth101(
 | Parameter | Description |
 |---|---|
 | `secret` | **Required.** Secret key for signing JWT tokens. |
-| `db_url` | SQLAlchemy connection string (e.g. `"postgresql://user:pass@localhost/db"`). Creates tables automatically. |
-| `django_model` | Django model class with `id`, `email`, `password_hash`, `is_active` fields. |
+| `db_url` | SQLAlchemy connection string (e.g. `"postgresql://user:pass@localhost/db"`). Creates tables automatically. Either `db_url` or `django_model` must be provided. Use `"sqlite:///:memory:"` for in-memory testing. |
+| `django_model` | Django model class with `id`, `email`, `password_hash`, `is_active` fields. Either `db_url` or `django_model` must be provided. |
 | `token_expires_in` | Token expiration in minutes. Default: `10080` (7 days). |
 
-> **Note:** Provide at most one of `db_url` or `django_model`. If neither is given, an in-memory store is used (great for tests and demos).
+> **Note:** You must provide either `db_url` or `django_model`, but not both. For testing, use `db_url="sqlite:///:memory:"` for an in-memory database.
 
 ## Core API
 
@@ -279,9 +283,18 @@ auth = Auth101(
 )
 ```
 
-### In-Memory (default)
+## Testing
 
-When no `db_url` or `django_model` is provided, an in-memory store is used. Useful for testing and quick demos -- data is lost when the process exits.
+For unit tests and quick prototyping, use SQLite's in-memory database:
+
+```python
+auth = Auth101(
+    secret="test-secret",
+    db_url="sqlite:///:memory:",
+)
+```
+
+Data is stored in memory and is lost when the process exits, making it perfect for isolated tests.
 
 ## License
 
