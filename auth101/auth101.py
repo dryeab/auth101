@@ -24,14 +24,14 @@ Endpoints (relative to mount prefix):
 
 from typing import Any, Dict, Optional
 
+from .core.auth_service import AuthService
 from .core.models.models import User
 from .core.persistence.base import MemoryUserStore, UserStore
-from .core.security.hashing import DEFAULT_PWD_CTX, hash_password, verify_password
-from .core.security.tokens import create_token
-from .core.security.tokens import verify_token as _jwt_verify
 
 
 class Auth101:
+    """Main Auth101 facade providing authentication and framework integration."""
+
     def __init__(
         self,
         secret: str,
@@ -39,6 +39,18 @@ class Auth101:
         django_model: Optional[Any] = None,
         token_expires_in: int = 60 * 24 * 7,  # 7 days in minutes
     ) -> None:
+        """Initialize Auth101 with configuration and storage.
+
+        Args:
+            secret: Secret key for JWT token signing (required)
+            db_url: SQLAlchemy database URL (optional, mutually exclusive with django_model)
+            django_model: Django model class (optional, mutually exclusive with db_url)
+            token_expires_in: Token expiration time in minutes (default: 7 days)
+
+        Raises:
+            ValueError: If secret is missing or both db_url and django_model are provided
+            ImportError: If SQLAlchemy is not installed when db_url is provided
+        """
         if not secret:
             raise ValueError("'secret' is required")
 
@@ -62,43 +74,29 @@ class Auth101:
         else:
             store = MemoryUserStore()
 
-        self._store = store
-        self._secret = secret
-        self._token_expires_in = token_expires_in
+        self._service = AuthService(store, secret, token_expires_in)
+        self._store = store  # Exposed for testing/advanced usage
 
     # ── Core auth methods ─────────────────────────────────────────────────────
-    # These return plain dicts so they can be used independent of any framework.
+    # These delegate to AuthService and return plain dicts for framework independence.
 
     def sign_up(self, email: str, password: str) -> Dict[str, Any]:
         """Register a new user.
 
         Returns:
-            ``{"user": {...}, "token": "..."}``  on success
-            ``{"error": {"message": ..., "code": ...}}``  on failure
+            ``{"user": {...}, "token": "..."}`` on success
+            ``{"error": {"message": ..., "code": ...}}`` on failure
         """
-        email = email.lower().strip() if email else ""
-        if not email or not password:
-            return _err("Email and password are required", "VALIDATION_ERROR")
-
-        if self._store.get_user_by_email(email):
-            return _err("User already exists", "USER_EXISTS")
-
-        user = User(email=email, password_hash=hash_password(password, DEFAULT_PWD_CTX))
-        user = self._store.create_user(user)
-        return {"user": _user_dict(user), "token": self._issue_token(user)}
+        return self._service.sign_up(email, password)
 
     def sign_in(self, email: str, password: str) -> Dict[str, Any]:
         """Authenticate an existing user.
 
         Returns:
-            ``{"user": {...}, "token": "..."}``  on success
-            ``{"error": {...}}``  on failure
+            ``{"user": {...}, "token": "..."}`` on success
+            ``{"error": {...}}`` on failure
         """
-        email = email.lower().strip() if email else ""
-        user = self._store.get_user_by_email(email)
-        if not user or not verify_password(password, user.password_hash, DEFAULT_PWD_CTX):
-            return _err("Invalid email or password", "INVALID_CREDENTIALS")
-        return {"user": _user_dict(user), "token": self._issue_token(user)}
+        return self._service.sign_in(email, password)
 
     def sign_out(self, token: str) -> Dict[str, Any]:
         """Validate a token and acknowledge sign-out.
@@ -106,43 +104,30 @@ class Auth101:
         JWT is stateless — the client is responsible for discarding the token.
 
         Returns:
-            ``{"success": True}``  if the token is valid
-            ``{"error": {...}}``  if the token is invalid/expired
+            ``{"success": True}`` if the token is valid
+            ``{"error": {...}}`` if the token is invalid/expired
         """
-        if not _jwt_verify(token, self._secret):
-            return _err("Invalid or expired token", "INVALID_TOKEN")
-        return {"success": True}
+        return self._service.sign_out(token)
 
     def get_session(self, token: str) -> Dict[str, Any]:
         """Return the user associated with a token.
 
         Returns:
-            ``{"user": {...}}``  if valid
-            ``{"error": {...}}``  if not
+            ``{"user": {...}}`` if valid
+            ``{"error": {...}}`` if not
         """
-        payload = _jwt_verify(token, self._secret)
-        if not payload:
-            return _err("Unauthorized", "UNAUTHORIZED")
-
-        email = payload.get("email")
-        if not email:
-            return _err("Invalid token", "INVALID_TOKEN")
-
-        user = self._store.get_user_by_email(email)
-        if not user:
-            return _err("User not found", "USER_NOT_FOUND")
-
-        return {"user": _user_dict(user)}
+        return self._service.get_session(token)
 
     def verify_token(self, token: str) -> Optional[User]:
-        """Verify a bearer token and return the corresponding User, or None."""
-        payload = _jwt_verify(token, self._secret)
-        if not payload:
-            return None
-        email = payload.get("email")
-        if not email:
-            return None
-        return self._store.get_user_by_email(email)
+        """Verify a bearer token and return the corresponding User, or None.
+
+        Args:
+            token: JWT bearer token
+
+        Returns:
+            User instance if valid, None otherwise
+        """
+        return self._service.verify_token(token)
 
     # ── Framework integrations ────────────────────────────────────────────────
 
@@ -198,23 +183,3 @@ class Auth101:
         from .integrations.flask import create_login_required_decorator
 
         return create_login_required_decorator(self)
-
-    # ── Internal helpers ──────────────────────────────────────────────────────
-
-    def _issue_token(self, user: User) -> str:
-        return create_token(
-            user_id=user.id,
-            secret_key=self._secret,
-            expires_in_minutes=self._token_expires_in,
-            email=user.email,
-        )
-
-
-# ── Module-level helpers ──────────────────────────────────────────────────────
-
-def _err(message: str, code: str) -> Dict[str, Any]:
-    return {"error": {"message": message, "code": code}}
-
-
-def _user_dict(user: User) -> Dict[str, Any]:
-    return {"id": user.id, "email": user.email, "is_active": user.is_active}

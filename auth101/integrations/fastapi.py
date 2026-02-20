@@ -27,8 +27,6 @@ To protect your own routes, use the provided dependency::
         return {"email": user.email}
 """
 
-# from __future__ import annotations
-
 from typing import TYPE_CHECKING, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
