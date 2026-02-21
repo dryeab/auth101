@@ -7,7 +7,6 @@ from typing import Optional
 from passlib.context import CryptContext
 
 
-# Default password context: prefer argon2, fallback to bcrypt
 DEFAULT_PWD_CTX = CryptContext(schemes=["argon2", "bcrypt"], deprecated="auto")
 
 

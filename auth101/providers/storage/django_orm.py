@@ -1,7 +1,7 @@
 """Django ORM-based user store implementation."""
 from typing import Optional
 from .base import UserStore
-from ..models.models import User
+from ...features.email_password.models import User
 
 
 class DjangoUserStore(UserStore):
@@ -28,7 +28,6 @@ class DjangoUserStore(UserStore):
         from myapp.models import AuthUser
         
         store = DjangoUserStore(AuthUser)
-        auth = Authenticator(store=store)
     """
 
     def __init__(self, model_class):

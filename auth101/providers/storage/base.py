@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Optional
-from ..models.models import User
+from ...features.email_password.models import User
 
 
 class UserStore(ABC):

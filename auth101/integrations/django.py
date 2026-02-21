@@ -13,7 +13,7 @@ Usage::
 
     # myproject/settings.py
     MIDDLEWARE = [
-        "myapp.auth.Auth101Middleware",   # attaches request.auth_user
+        "myapp.auth.Auth101Middleware",
         ...
     ]
 
@@ -116,11 +116,7 @@ def create_url_patterns(auth: "Auth101"):
 
 
 def make_middleware(auth: "Auth101"):
-    """Return a Django middleware class configured for this Auth101 instance.
-
-    The middleware reads the ``Authorization: Bearer <token>`` header on every
-    request and sets ``request.auth_user`` to the resolved User (or ``None``).
-    """
+    """Return a Django middleware class configured for this Auth101 instance."""
 
     class Auth101Middleware:
         def __init__(self, get_response):
@@ -135,10 +131,7 @@ def make_middleware(auth: "Auth101"):
 
 
 def create_login_required_decorator(auth: "Auth101"):
-    """Return a view decorator that enforces authentication.
-
-    Sets ``request.auth_user`` and returns 401 JSON on failure.
-    """
+    """Return a view decorator that enforces authentication."""
     try:
         from django.http import JsonResponse
     except ImportError:

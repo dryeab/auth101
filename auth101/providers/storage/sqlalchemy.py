@@ -3,7 +3,7 @@ from typing import Optional
 from sqlalchemy import create_engine, Column, String, Boolean
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from .base import UserStore
-from ..models.models import User
+from ...features.email_password.models import User
 
 Base = declarative_base()
 
@@ -22,15 +22,9 @@ class SQLAlchemyUserStore(UserStore):
     """User store backed by SQLAlchemy.
     
     Usage:
-        # Create database connection
         engine = create_engine("sqlite:///auth.db")
-        
-        # Create store and tables
         store = SQLAlchemyUserStore(engine)
         store.create_tables()
-        
-        # Use with Authenticator
-        auth = Authenticator(store=store)
     """
 
     def __init__(self, engine):

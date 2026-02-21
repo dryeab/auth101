@@ -1,3 +1,5 @@
+"""User model for email/password authentication."""
+
 from dataclasses import dataclass, field
 from typing import Any, Dict
 import uuid
@@ -5,7 +7,7 @@ import uuid
 
 @dataclass
 class User:
-    """Default user model used by the package.
+    """User model for email/password authentication.
 
     Fields:
     - id: unique id (uuid4 string)

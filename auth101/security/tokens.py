@@ -30,10 +30,10 @@ def create_token(
     expiration = now + timedelta(minutes=expires_in_minutes)
     
     payload = {
-        "sub": user_id,  # subject - the user identifier
-        "iat": now,  # issued at
-        "exp": expiration,  # expiration time
-        **extra_claims  # any additional claims
+        "sub": user_id,
+        "iat": now,
+        "exp": expiration,
+        **extra_claims
     }
     
     token = jwt.encode(payload, secret_key, algorithm=algorithm)
@@ -59,10 +59,8 @@ def verify_token(
         payload = jwt.decode(token, secret_key, algorithms=[algorithm])
         return payload
     except jwt.ExpiredSignatureError:
-        # Token has expired
         return None
     except jwt.InvalidTokenError:
-        # Token is invalid (bad signature, malformed, etc.)
         return None
 
 

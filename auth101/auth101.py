@@ -24,9 +24,10 @@ Endpoints (relative to mount prefix):
 
 from typing import Any, Dict, Optional
 
-from .core.service.auth_service import AuthService
-from .core.models.models import User
-from .core.persistence.base import UserStore
+from .features.email_password.service import EmailPasswordService
+from .features.sessions.service import SessionService
+from .features.email_password.models import User
+from .providers.storage.base import UserStore
 
 
 class Auth101:
@@ -37,7 +38,7 @@ class Auth101:
         secret: str,
         db_url: Optional[str] = None,
         django_model: Optional[Any] = None,
-        token_expires_in: int = 60 * 24 * 7,  # 7 days in minutes
+        token_expires_in: int = 60 * 24 * 7,
     ) -> None:
         """Initialize Auth101 with configuration and storage.
 
@@ -63,7 +64,7 @@ class Auth101:
             try:
                 from sqlalchemy import create_engine
 
-                from .core.persistence.sqlalchemy_store import SQLAlchemyUserStore
+                from .providers.storage.sqlalchemy import SQLAlchemyUserStore
             except ImportError:
                 raise ImportError("SQLAlchemy is required for db_url: pip install sqlalchemy")
             
@@ -72,7 +73,6 @@ class Auth101:
                 store: UserStore = SQLAlchemyUserStore(engine)
                 store.create_tables()
             except Exception as e:
-                # Catch any SQLAlchemy or database connection errors
                 error_msg = str(e)
                 if "could not connect" in error_msg.lower() or "connection refused" in error_msg.lower():
                     raise ValueError(f"Failed to connect to database at '{db_url}': {error_msg}") from e
@@ -83,10 +83,9 @@ class Auth101:
                 elif "permission denied" in error_msg.lower():
                     raise ValueError(f"Insufficient permissions for database at '{db_url}': {error_msg}") from e
                 else:
-                    # For any other error, provide a generic but helpful message
                     raise ValueError(f"Failed to initialize database at '{db_url}': {error_msg}") from e
         elif django_model is not None:
-            from .core.persistence.django_store import DjangoUserStore
+            from .providers.storage.django_orm import DjangoUserStore
 
             store = DjangoUserStore(django_model)
         else:
@@ -95,11 +94,9 @@ class Auth101:
                 "For in-memory testing, use db_url='sqlite:///:memory:'"
             )
 
-        self._service = AuthService(store, secret, token_expires_in)
-        self._store = store  # Exposed for testing/advanced usage
-
-    # ── Core auth methods ─────────────────────────────────────────────────────
-    # These delegate to AuthService and return plain dicts for framework independence.
+        self._email_password_service = EmailPasswordService(store, secret, token_expires_in)
+        self._session_service = SessionService(store, secret)
+        self._store = store
 
     def sign_up(self, email: str, password: str) -> Dict[str, Any]:
         """Register a new user.
@@ -108,7 +105,7 @@ class Auth101:
             ``{"user": {...}, "token": "..."}`` on success
             ``{"error": {"message": ..., "code": ...}}`` on failure
         """
-        return self._service.sign_up(email, password)
+        return self._email_password_service.sign_up(email, password)
 
     def sign_in(self, email: str, password: str) -> Dict[str, Any]:
         """Authenticate an existing user.
@@ -117,7 +114,7 @@ class Auth101:
             ``{"user": {...}, "token": "..."}`` on success
             ``{"error": {...}}`` on failure
         """
-        return self._service.sign_in(email, password)
+        return self._email_password_service.sign_in(email, password)
 
     def sign_out(self, token: str) -> Dict[str, Any]:
         """Validate a token and acknowledge sign-out.
@@ -128,7 +125,7 @@ class Auth101:
             ``{"success": True}`` if the token is valid
             ``{"error": {...}}`` if the token is invalid/expired
         """
-        return self._service.sign_out(token)
+        return self._session_service.sign_out(token)
 
     def get_session(self, token: str) -> Dict[str, Any]:
         """Return the user associated with a token.
@@ -137,7 +134,7 @@ class Auth101:
             ``{"user": {...}}`` if valid
             ``{"error": {...}}`` if not
         """
-        return self._service.get_session(token)
+        return self._session_service.get_session(token)
 
     def verify_token(self, token: str) -> Optional[User]:
         """Verify a bearer token and return the corresponding User, or None.
@@ -148,9 +145,7 @@ class Auth101:
         Returns:
             User instance if valid, None otherwise
         """
-        return self._service.verify_token(token)
-
-    # ── Framework integrations ────────────────────────────────────────────────
+        return self._session_service.verify_token(token)
 
     def fastapi_router(self):
         """Return a FastAPI ``APIRouter`` with all auth endpoints pre-wired."""
@@ -175,11 +170,11 @@ class Auth101:
 
         Usage in settings.py::
 
-            from myapp.auth import auth          # your Auth101 instance
+            from myapp.auth import auth
             Auth101Middleware = auth.get_django_middleware()
 
             MIDDLEWARE = [
-                "myapp.auth.Auth101Middleware",   # dotted path to the class above
+                "myapp.auth.Auth101Middleware",
                 ...
             ]
         """

@@ -6,7 +6,7 @@ import tempfile
 import pytest
 
 from auth101 import Auth101
-from auth101.core.security.tokens import verify_token
+from auth101.security.tokens import verify_token
 
 
 # ── sign_up ───────────────────────────────────────────────────────────────────

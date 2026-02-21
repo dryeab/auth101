@@ -18,7 +18,7 @@ Endpoints:
 
 To protect your own routes, use the provided dependency::
 
-    from myapp.auth import auth          # your Auth101 instance
+    from myapp.auth import auth
 
     CurrentUser = auth.fastapi_current_user()
 
@@ -31,9 +31,9 @@ from typing import TYPE_CHECKING, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-
 if TYPE_CHECKING:
     from ..auth101 import Auth101
+
 
 class EmailPasswordBody(BaseModel):
     email: str
@@ -41,9 +41,8 @@ class EmailPasswordBody(BaseModel):
 
 
 def create_router(auth: "Auth101"):
-
+    """Create FastAPI router with all auth endpoints."""
     router = APIRouter()
-
 
     @router.post("/sign-up/email")
     async def sign_up(body: EmailPasswordBody):
@@ -85,10 +84,7 @@ def create_router(auth: "Auth101"):
 
 
 def create_current_user_dependency(auth: "Auth101"):
-    """Return a FastAPI dependency that resolves to the authenticated User.
-
-    Raises HTTP 401 if the token is missing or invalid.
-    """
+    """Return a FastAPI dependency that resolves to the authenticated User."""
     try:
         from fastapi import Depends, HTTPException, Request
     except ImportError:

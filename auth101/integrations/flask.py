@@ -18,7 +18,7 @@ Endpoints:
 
 To protect your own routes, use the provided decorator::
 
-    from myapp.auth import auth          # your Auth101 instance
+    from myapp.auth import auth
 
     @app.get("/me")
     @auth.flask_login_required()
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 
 def create_blueprint(auth: "Auth101", name: str = "auth101"):
+    """Create Flask blueprint with all auth endpoints."""
     try:
         from flask import Blueprint, jsonify, request
     except ImportError:
@@ -85,11 +86,7 @@ def create_blueprint(auth: "Auth101", name: str = "auth101"):
 
 
 def create_login_required_decorator(auth: "Auth101"):
-    """Return a Flask route decorator that enforces authentication.
-
-    On success it sets ``flask.g.auth_user`` to the current User.
-    On failure it returns a 401 JSON response.
-    """
+    """Return a Flask route decorator that enforces authentication."""
     try:
         from flask import g, jsonify, request
     except ImportError:
