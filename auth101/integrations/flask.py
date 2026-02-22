@@ -5,7 +5,8 @@ Usage::
     from flask import Flask
     from auth101 import Auth101
 
-    auth = Auth101(secret="...", db_url="sqlite:///auth.db")
+    from auth101.adapters import SQLAlchemyAdapter
+    auth = Auth101(secret="...", database=SQLAlchemyAdapter("sqlite:///auth.db"))
 
     app = Flask(__name__)
     app.register_blueprint(auth.flask_blueprint(), url_prefix="/auth")

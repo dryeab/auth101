@@ -6,7 +6,8 @@ Usage::
     from auth101 import Auth101
     from myapp.models import AuthUser
 
-    auth = Auth101(secret=settings.SECRET_KEY, django_model=AuthUser)
+    from auth101.adapters import DjangoAdapter
+    auth = Auth101(secret=settings.SECRET_KEY, database=DjangoAdapter(AuthUser))
 
     # Expose the middleware class so Django can import it by dotted path
     Auth101Middleware = auth.get_django_middleware()

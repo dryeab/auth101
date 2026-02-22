@@ -20,3 +20,6 @@ fastapi    = ["fastapi", "pydantic"]
 flask      = ["flask"]
 django     = ["django"]
 all        = ["sqlalchemy", "fastapi", "pydantic", "flask", "django"]
+
+[project.scripts]
+auth101 = "auth101.cli:run_cli"

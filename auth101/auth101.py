@@ -1,16 +1,24 @@
 """
 Auth101 — Simple email/password authentication for Python.
 
-Inspired by better-auth. Configure once, mount anywhere.
 
-    auth = Auth101(secret="...", db_url="sqlite:///auth.db")
+    from auth101 import Auth101
+    from auth101.adapters import SQLAlchemyAdapter
+
+    adapter = SQLAlchemyAdapter("sqlite:///auth.db")
+    auth = Auth101(secret="...", database=adapter)
+
+    # With existing user table (custom column names):
+    auth = Auth101(
+        secret="...",
+        database=adapter,
+        user_field_mapping={"id": "userId", "password_hash": "passwordHash"},
+    )
 
     # FastAPI
     app.include_router(auth.fastapi_router(), prefix="/auth")
-
     # Flask
     app.register_blueprint(auth.flask_blueprint(), url_prefix="/auth")
-
     # Django
     # urls.py  →  path("auth/", include(auth.django_urls()))
     # settings.py  →  MIDDLEWARE = [..., auth.get_django_middleware()]
@@ -24,6 +32,7 @@ Endpoints (relative to mount prefix):
 
 from typing import Any, Dict, Optional
 
+from .adapters.base import DatabaseAdapter, normalize_field_mapping
 from .features.email_password.service import EmailPasswordService
 from .features.sessions.service import SessionService
 from .features.email_password.models import User
@@ -36,65 +45,40 @@ class Auth101:
     def __init__(
         self,
         secret: str,
-        db_url: Optional[str] = None,
-        django_model: Optional[Any] = None,
+        database: DatabaseAdapter,
+        user_field_mapping: Optional[Dict[str, str]] = None,
         token_expires_in: int = 60 * 24 * 7,
     ) -> None:
         """Initialize Auth101 with configuration and storage.
 
         Args:
-            secret: Secret key for JWT token signing (required)
-            db_url: SQLAlchemy database URL (either db_url or django_model is required)
-            django_model: Django model class (either db_url or django_model is required)
-            token_expires_in: Token expiration time in minutes (default: 7 days)
+            secret: Secret key for JWT token signing (required).
+            database: Database adapter (e.g. SQLAlchemyAdapter(engine), DjangoAdapter(UserModel)).
+            user_field_mapping: Optional map from auth101 field names to your DB column names.
+                When provided, the user table is assumed to already exist. When omitted, use
+                `auth101 migrate` to create the table (adapter-dependent).
+            token_expires_in: Token expiration time in minutes (default: 7 days).
 
         Raises:
-            ValueError: If secret is missing, neither db_url nor django_model are provided,
-                       both db_url and django_model are provided, or if the database
-                       connection/initialization fails
-            ImportError: If SQLAlchemy is not installed when db_url is provided
+            ValueError: If secret is missing or database is None.
         """
         if not secret:
             raise ValueError("'secret' is required")
-
-        if db_url is not None and django_model is not None:
-            raise ValueError("Only one of 'db_url' or 'django_model' may be provided")
-
-        if db_url:
-            try:
-                from sqlalchemy import create_engine
-
-                from .providers.storage.sqlalchemy import SQLAlchemyUserStore
-            except ImportError:
-                raise ImportError("SQLAlchemy is required for db_url: pip install sqlalchemy")
-            
-            try:
-                engine = create_engine(db_url)
-                store: UserStore = SQLAlchemyUserStore(engine)
-                store.create_tables()
-            except Exception as e:
-                error_msg = str(e)
-                if "could not connect" in error_msg.lower() or "connection refused" in error_msg.lower():
-                    raise ValueError(f"Failed to connect to database at '{db_url}': {error_msg}") from e
-                elif "no such database" in error_msg.lower() or "unknown database" in error_msg.lower():
-                    raise ValueError(f"Database does not exist at '{db_url}': {error_msg}") from e
-                elif "access denied" in error_msg.lower() or "authentication failed" in error_msg.lower():
-                    raise ValueError(f"Authentication failed for database at '{db_url}': {error_msg}") from e
-                elif "permission denied" in error_msg.lower():
-                    raise ValueError(f"Insufficient permissions for database at '{db_url}': {error_msg}") from e
-                else:
-                    raise ValueError(f"Failed to initialize database at '{db_url}': {error_msg}") from e
-        elif django_model is not None:
-            from .providers.storage.django_orm import DjangoUserStore
-
-            store = DjangoUserStore(django_model)
-        else:
+        if database is None:
             raise ValueError(
-                "Either 'db_url' or 'django_model' must be provided. "
-                "For in-memory testing, use db_url='sqlite:///:memory:'"
+                "'database' is required. "
+                "Example: from auth101.adapters import SQLAlchemyAdapter; "
+                "database=SQLAlchemyAdapter('sqlite:///auth.db')"
             )
 
-        self._email_password_service = EmailPasswordService(store, secret, token_expires_in)
+        mapping = normalize_field_mapping(user_field_mapping)
+        store: UserStore = database.get_user_store(mapping)
+
+        self._adapter = database
+        self._user_field_mapping = user_field_mapping
+        self._email_password_service = EmailPasswordService(
+            store, secret, token_expires_in
+        )
         self._session_service = SessionService(store, secret)
         self._store = store
 

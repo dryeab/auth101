@@ -5,7 +5,8 @@ Usage::
     from fastapi import FastAPI
     from auth101 import Auth101
 
-    auth = Auth101(secret="...", db_url="sqlite:///auth.db")
+    from auth101.adapters import SQLAlchemyAdapter
+    auth = Auth101(secret="...", database=SQLAlchemyAdapter("sqlite:///auth.db"))
 
     app = FastAPI()
     app.include_router(auth.fastapi_router(), prefix="/auth", tags=["auth"])

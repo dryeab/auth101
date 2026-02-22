@@ -32,12 +32,11 @@ pip install auth101[all]          # Everything
 
 ```python
 from auth101 import Auth101
+from auth101.adapters import SQLAlchemyAdapter
 
-# Database connection is required
-auth = Auth101(
-    secret="change-me-in-production",
-    db_url="sqlite:///auth.db",  # or use sqlite:///:memory: for testing
-)
+# Pass a database adapter (required)
+adapter = SQLAlchemyAdapter("sqlite:///auth.db")  # or sqlite:///:memory: for testing
+auth = Auth101(secret="change-me-in-production", database=adapter)
 
 # Sign up
 result = auth.sign_up("alice@example.com", "s3cr3t")
@@ -58,23 +57,59 @@ auth.sign_out(result["token"])
 
 ## Configuration
 
+Pass a **database adapter** and optionally **user field mapping** to use custom column names. Run `auth101 migrate` to create or update the user table in both cases; mapping only customizes the generated column names.
+
 ```python
+from auth101 import Auth101
+from auth101.adapters import SQLAlchemyAdapter
+
+adapter = SQLAlchemyAdapter("sqlite:///auth.db")
+auth = Auth101(secret="...", database=adapter)
+
+# Custom column names (migrate still creates/updates the table with these names)
 auth = Auth101(
-    secret="your-secret-key",       # Required — used to sign JWT tokens
-    db_url="sqlite:///auth.db",     # SQLAlchemy database URL (optional, but either db_url or django_model required)
-    django_model=AuthUser,          # Django model class (optional, but either db_url or django_model required)
-    token_expires_in=60 * 24 * 7,   # Token lifetime in minutes (default: 7 days)
+    secret="...",
+    database=adapter,
+    user_field_mapping={
+        "id": "userId",
+        "email": "email",
+        "password_hash": "passwordHash",
+        "is_active": "is_active",
+    },
 )
 ```
+
+Run `auth101 migrate` to create or update the user table. With or without `user_field_mapping`, the CLI uses your config to create the table (default or custom column names).
 
 | Parameter | Description |
 |---|---|
 | `secret` | **Required.** Secret key for signing JWT tokens. |
-| `db_url` | SQLAlchemy connection string (e.g. `"postgresql://user:pass@localhost/db"`). Creates tables automatically. Either `db_url` or `django_model` must be provided. Use `"sqlite:///:memory:"` for in-memory testing. |
-| `django_model` | Django model class with `id`, `email`, `password_hash`, `is_active` fields. Either `db_url` or `django_model` must be provided. |
+| `database` | **Required.** A `DatabaseAdapter` (e.g. `SQLAlchemyAdapter(url)`, `DjangoAdapter(UserModel)`). |
+| `user_field_mapping` | Optional. Map auth101 field names to your DB column names. Migrate still runs and creates/updates the table using these names. |
 | `token_expires_in` | Token expiration in minutes. Default: `10080` (7 days). |
 
-> **Note:** You must provide either `db_url` or `django_model`, but not both. For testing, use `db_url="sqlite:///:memory:"` for an in-memory database.
+### CLI: create or update user table (`auth101 migrate`)
+
+Run migrate to create or update the user table. Your config’s `user_field_mapping` (if any) sets the column names used in the schema.
+
+```bash
+auth101 migrate --config myapp.auth_config
+```
+
+Your config module (e.g. `myapp/auth_config.py`) must define `database` (and optionally `user_field_mapping`):
+
+```python
+# myapp/auth_config.py
+from auth101.adapters import SQLAlchemyAdapter
+
+database = SQLAlchemyAdapter("sqlite:///auth.db")
+user_field_mapping = None   # default column names (id, email, password_hash, is_active)
+
+# Or custom names (migrate still runs and uses these):
+# user_field_mapping = {"id": "userId", "password_hash": "passwordHash"}
+```
+
+Use `--table NAME` to use a different table name (default: `users`). Adapters that don’t support migrate (e.g. Django) use their ORM’s migrations instead.
 
 ## Core API
 
@@ -124,11 +159,10 @@ pip install auth101[fastapi] sqlalchemy
 ```python
 from fastapi import Depends, FastAPI
 from auth101 import Auth101
+from auth101.adapters import SQLAlchemyAdapter
 
-auth = Auth101(
-    secret="change-me-in-production",
-    db_url="sqlite:///auth.db",
-)
+adapter = SQLAlchemyAdapter("sqlite:///auth.db")
+auth = Auth101(secret="change-me-in-production", database=adapter)
 
 app = FastAPI()
 
@@ -153,11 +187,10 @@ pip install auth101[flask] sqlalchemy
 ```python
 from flask import Flask, g, jsonify
 from auth101 import Auth101
+from auth101.adapters import SQLAlchemyAdapter
 
-auth = Auth101(
-    secret="change-me-in-production",
-    db_url="sqlite:///auth.db",
-)
+adapter = SQLAlchemyAdapter("sqlite:///auth.db")
+auth = Auth101(secret="change-me-in-production", database=adapter)
 
 app = Flask(__name__)
 
@@ -203,11 +236,12 @@ Then run `python manage.py makemigrations && python manage.py migrate`.
 ```python
 from django.conf import settings
 from auth101 import Auth101
+from auth101.adapters import DjangoAdapter
 from myapp.models import AuthUser
 
 auth = Auth101(
     secret=settings.SECRET_KEY,
-    django_model=AuthUser,
+    database=DjangoAdapter(AuthUser),
 )
 
 Auth101Middleware = auth.get_django_middleware()
@@ -261,12 +295,14 @@ All framework integrations expose the same four endpoints (relative to the mount
 
 ### SQLAlchemy
 
-Pass a `db_url` and tables are created automatically:
+Pass a `SQLAlchemyAdapter` with a URL or engine; run `auth101 migrate` to create the user table:
 
 ```python
+from auth101.adapters import SQLAlchemyAdapter
+
 auth = Auth101(
     secret="...",
-    db_url="postgresql://user:pass@localhost/mydb",
+    database=SQLAlchemyAdapter("postgresql://user:pass@localhost/mydb"),
 )
 ```
 
@@ -274,12 +310,14 @@ Works with any SQLAlchemy-supported database: PostgreSQL, MySQL, SQLite, etc.
 
 ### Django ORM
 
-Pass a `django_model` with the required fields (`id`, `email`, `password_hash`, `is_active`):
+Pass a `DjangoAdapter` with your user model (fields: `id`, `email`, `password_hash`, `is_active`):
 
 ```python
+from auth101.adapters import DjangoAdapter
+
 auth = Auth101(
     secret=settings.SECRET_KEY,
-    django_model=AuthUser,
+    database=DjangoAdapter(AuthUser),
 )
 ```
 
@@ -288,9 +326,11 @@ auth = Auth101(
 For unit tests and quick prototyping, use SQLite's in-memory database:
 
 ```python
+from auth101.adapters import SQLAlchemyAdapter
+
 auth = Auth101(
     secret="test-secret",
-    db_url="sqlite:///:memory:",
+    database=SQLAlchemyAdapter("sqlite:///:memory:"),
 )
 ```
 
