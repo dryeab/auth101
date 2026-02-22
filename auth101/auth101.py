@@ -1,5 +1,5 @@
 """
-Auth101 — Simple email/password authentication for Python.
+Auth101 - Simple email/password authentication for Python.
 
 
     from auth101 import Auth101
@@ -103,7 +103,7 @@ class Auth101:
     def sign_out(self, token: str) -> Dict[str, Any]:
         """Validate a token and acknowledge sign-out.
 
-        JWT is stateless — the client is responsible for discarding the token.
+        JWT is stateless - the client is responsible for discarding the token.
 
         Returns:
             ``{"success": True}`` if the token is valid

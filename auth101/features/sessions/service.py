@@ -38,7 +38,7 @@ class SessionService:
     def sign_out(self, token: str) -> Dict[str, Any]:
         """Validate a token and acknowledge sign-out.
 
-        JWT is stateless — the client is responsible for discarding the token.
+        JWT is stateless - the client is responsible for discarding the token.
 
         Args:
             token: JWT bearer token
