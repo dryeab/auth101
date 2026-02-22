@@ -14,6 +14,8 @@ Usage::
 Endpoints:
     POST /auth/sign-up/email
     POST /auth/sign-in/email
+    POST /auth/refresh
+    POST /auth/revoke
     POST /auth/sign-out
     GET  /auth/session
 
@@ -41,6 +43,10 @@ class EmailPasswordBody(BaseModel):
     password: str
 
 
+class RefreshBody(BaseModel):
+    refresh_token: str
+
+
 def create_router(auth: "Auth101"):
     """Create FastAPI router with all auth endpoints."""
     router = APIRouter()
@@ -59,6 +65,20 @@ def create_router(auth: "Auth101"):
             code = result["error"]["code"]
             status = 401 if code == "INVALID_CREDENTIALS" else 400
             raise HTTPException(status_code=status, detail=result["error"])
+        return result
+
+    @router.post("/refresh")
+    async def refresh(body: RefreshBody):
+        result = auth.refresh(body.refresh_token)
+        if "error" in result:
+            raise HTTPException(status_code=401, detail=result["error"])
+        return result
+
+    @router.post("/revoke")
+    async def revoke(body: RefreshBody):
+        result = auth.revoke_session(body.refresh_token)
+        if "error" in result:
+            raise HTTPException(status_code=401, detail=result["error"])
         return result
 
     @router.post("/sign-out")

@@ -27,9 +27,11 @@ def test_sign_up_success():
 
     assert "error" not in result
     assert result["user"]["email"] == "alice@example.com"
-    assert "token" in result
+    assert "access_token" in result
+    assert "refresh_token" in result
+    assert "expires_in" in result
 
-    payload = verify_token(result["token"], "test-secret-key-32bytes-padding!!")
+    payload = verify_token(result["access_token"], "test-secret-key-32bytes-padding!!")
     assert payload is not None
     assert payload["email"] == "alice@example.com"
 
@@ -64,7 +66,8 @@ def test_sign_in_success():
 
     assert "error" not in result
     assert result["user"]["email"] == "bob@example.com"
-    assert "token" in result
+    assert "access_token" in result
+    assert "refresh_token" in result
 
 
 def test_sign_in_wrong_password():
@@ -85,8 +88,8 @@ def test_sign_in_unknown_user():
 
 def test_sign_out_valid_token():
     auth = _auth()
-    token = auth.sign_up("e@f.com", "pass")["token"]
-    result = auth.sign_out(token)
+    access_token = auth.sign_up("e@f.com", "pass")["access_token"]
+    result = auth.sign_out(access_token)
     assert result == {"success": True}
 
 
@@ -100,8 +103,8 @@ def test_sign_out_invalid_token():
 
 def test_get_session_valid():
     auth = _auth()
-    token = auth.sign_up("g@h.com", "pass")["token"]
-    result = auth.get_session(token)
+    access_token = auth.sign_up("g@h.com", "pass")["access_token"]
+    result = auth.get_session(access_token)
 
     assert "error" not in result
     assert result["user"]["email"] == "g@h.com"
@@ -117,8 +120,8 @@ def test_get_session_invalid_token():
 
 def test_verify_token_returns_user():
     auth = _auth()
-    token = auth.sign_up("i@j.com", "pass")["token"]
-    user = auth.verify_token(token)
+    access_token = auth.sign_up("i@j.com", "pass")["access_token"]
+    user = auth.verify_token(access_token)
     assert user is not None
     assert user.email == "i@j.com"
 
@@ -126,6 +129,51 @@ def test_verify_token_returns_user():
 def test_verify_token_bad_returns_none():
     auth = _auth()
     assert auth.verify_token("garbage") is None
+
+
+def test_get_session_rejects_refresh_token():
+    """Only access tokens are accepted for get_session."""
+    auth = _auth()
+    result = auth.sign_up("k@l.com", "pass")
+    refresh_token = result["refresh_token"]
+    session_result = auth.get_session(refresh_token)
+    assert "error" in session_result
+    assert session_result["error"]["code"] == "UNAUTHORIZED"
+
+
+# ── refresh & revoke ─────────────────────────────────────────────────────────
+
+def test_refresh_returns_new_tokens():
+    auth = _auth()
+    auth.sign_up("m@n.com", "pass")
+    result = auth.sign_in("m@n.com", "pass")
+    refresh_token = result["refresh_token"]
+    refresh_result = auth.refresh(refresh_token)
+    assert "error" not in refresh_result
+    assert refresh_result["user"]["email"] == "m@n.com"
+    assert "access_token" in refresh_result
+    assert "refresh_token" in refresh_result
+    # Rotation: new refresh token is always different (old one revoked)
+    assert refresh_result["refresh_token"] != refresh_token
+    assert "expires_in" in refresh_result
+
+
+def test_refresh_after_revoke_fails():
+    auth = _auth()
+    auth.sign_up("p@q.com", "pass")
+    result = auth.sign_in("p@q.com", "pass")
+    auth.revoke_session(result["refresh_token"])
+    refresh_result = auth.refresh(result["refresh_token"])
+    assert "error" in refresh_result
+    assert refresh_result["error"]["code"] == "SESSION_NOT_FOUND"
+
+
+def test_revoke_session_success():
+    auth = _auth()
+    auth.sign_up("r@s.com", "pass")
+    result = auth.sign_in("r@s.com", "pass")
+    revoke_result = auth.revoke_session(result["refresh_token"])
+    assert revoke_result == {"success": True}
 
 
 # ── SQL persistence ───────────────────────────────────────────────────────────
@@ -143,7 +191,7 @@ def test_sqlite_persistence():
         assert result["user"]["email"] == "sql@example.com"
 
         result2 = auth.sign_in("sql@example.com", "pass123")
-        assert "token" in result2
+        assert "access_token" in result2
 
         auth._store.engine.dispose()
 

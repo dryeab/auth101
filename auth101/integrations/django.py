@@ -4,10 +4,10 @@ Usage::
 
     # myapp/auth.py
     from auth101 import Auth101
-    from myapp.models import AuthUser
+    from myapp.models import AuthUser, AuthSession
 
     from auth101.adapters import DjangoAdapter
-    auth = Auth101(secret=settings.SECRET_KEY, database=DjangoAdapter(AuthUser))
+    auth = Auth101(secret=settings.SECRET_KEY, database=DjangoAdapter(AuthUser, session_model=AuthSession))
 
     # Expose the middleware class so Django can import it by dotted path
     Auth101Middleware = auth.get_django_middleware()
@@ -30,6 +30,8 @@ Usage::
 Endpoints:
     POST /auth/sign-up/email
     POST /auth/sign-in/email
+    POST /auth/refresh
+    POST /auth/revoke
     POST /auth/sign-out
     GET  /auth/session
 
@@ -82,6 +84,34 @@ def create_url_patterns(auth: "Auth101"):
                 return JsonResponse(result, status=status)
             return JsonResponse(result)
 
+    class RefreshView(View):
+        def post(self, request):
+            data = _json_body(request)
+            refresh_token = data.get("refresh_token", "")
+            if not refresh_token:
+                return JsonResponse(
+                    {"error": {"message": "refresh_token required", "code": "VALIDATION_ERROR"}},
+                    status=400,
+                )
+            result = auth.refresh(refresh_token)
+            if "error" in result:
+                return JsonResponse(result, status=401)
+            return JsonResponse(result)
+
+    class RevokeView(View):
+        def post(self, request):
+            data = _json_body(request)
+            refresh_token = data.get("refresh_token", "")
+            if not refresh_token:
+                return JsonResponse(
+                    {"error": {"message": "refresh_token required", "code": "VALIDATION_ERROR"}},
+                    status=400,
+                )
+            result = auth.revoke_session(refresh_token)
+            if "error" in result:
+                return JsonResponse(result, status=401)
+            return JsonResponse(result)
+
     class SignOutView(View):
         def post(self, request):
             token = _extract_token(request)
@@ -111,6 +141,8 @@ def create_url_patterns(auth: "Auth101"):
     return [
         path("sign-up/email", csrf_exempt(SignUpView.as_view())),
         path("sign-in/email", csrf_exempt(SignInView.as_view())),
+        path("refresh", csrf_exempt(RefreshView.as_view())),
+        path("revoke", csrf_exempt(RevokeView.as_view())),
         path("sign-out", csrf_exempt(SignOutView.as_view())),
         path("session", csrf_exempt(SessionView.as_view())),
     ]

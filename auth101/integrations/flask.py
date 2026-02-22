@@ -14,6 +14,8 @@ Usage::
 Endpoints:
     POST /auth/sign-up/email
     POST /auth/sign-in/email
+    POST /auth/refresh
+    POST /auth/revoke
     POST /auth/sign-out
     GET  /auth/session
 
@@ -61,6 +63,28 @@ def create_blueprint(auth: "Auth101", name: str = "auth101"):
         if "error" in result:
             status = 401 if result["error"]["code"] == "INVALID_CREDENTIALS" else 400
             return jsonify(result), status
+        return jsonify(result)
+
+    @bp.post("/refresh")
+    def refresh():
+        data = _json_body(request)
+        refresh_token = data.get("refresh_token", "")
+        if not refresh_token:
+            return jsonify({"error": {"message": "refresh_token required", "code": "VALIDATION_ERROR"}}), 400
+        result = auth.refresh(refresh_token)
+        if "error" in result:
+            return jsonify(result), 401
+        return jsonify(result)
+
+    @bp.post("/revoke")
+    def revoke():
+        data = _json_body(request)
+        refresh_token = data.get("refresh_token", "")
+        if not refresh_token:
+            return jsonify({"error": {"message": "refresh_token required", "code": "VALIDATION_ERROR"}}), 400
+        result = auth.revoke_session(refresh_token)
+        if "error" in result:
+            return jsonify(result), 401
         return jsonify(result)
 
     @bp.post("/sign-out")

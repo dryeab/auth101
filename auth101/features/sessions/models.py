@@ -1,17 +1,19 @@
-"""Session model and utilities."""
+"""Session models (token, expiresAt, userId, ipAddress, userAgent)."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Optional
 
 
 @dataclass
 class Session:
-    """Session model representing an authenticated user session.
-    
-    This is a lightweight representation of a session derived from JWT token.
-    In a stateless JWT setup, sessions are not stored server-side.
-    """
+    """Stored session. token is the session/refresh identifier (we use jti as token)."""
+
+    id: str
+    token: str  # unique session token (same as jti for refresh flow)
+    expires_at: datetime
     user_id: str
-    email: str
-    token: str
-    expires_at: Optional[int] = None
+    ip_address: Optional[str] = None
+    user_agent: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None

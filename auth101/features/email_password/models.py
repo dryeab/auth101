@@ -1,23 +1,24 @@
-"""User model for email/password authentication."""
+"""User model (no password on user; credentials in account table)."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Dict
 import uuid
 
 
 @dataclass
 class User:
-    """User model for email/password authentication.
+    """User model.
 
-    Fields:
-    - id: unique id (uuid4 string)
-    - email: canonical email
-    - password_hash: hashed password
-    - is_active: active flag
-    - extra: dict for arbitrary extra fields
+    Passwords and OAuth credentials live in the account table (providerId "credential" etc.).
     """
+
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    name: str = ""
     email: str = ""
-    password_hash: str = ""
+    email_verified: bool = False
+    image: str = ""
     is_active: bool = True
+    created_at: datetime = field(default_factory=datetime.utcnow)
+    updated_at: datetime = field(default_factory=datetime.utcnow)
     extra: Dict[str, Any] = field(default_factory=dict)

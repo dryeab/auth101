@@ -2,13 +2,14 @@
 
 Simple email/password authentication for Django, FastAPI, and Flask.
 
-Configure once, mount anywhere. `auth101` handles password hashing (Argon2), JWT tokens, and user storage so you can add authentication to any Python web app in minutes.
+Configure once, mount anywhere. `auth101` uses a schema (user, account, session, verification), handles password hashing (Argon2), JWT access/refresh tokens, and optional default Django models so you can add authentication in minutes.
 
 ## Features
 
 - Email/password sign-up, sign-in, sign-out, and session verification
+- **Access + refresh tokens** with **session table** for revocation
 - Secure password hashing with Argon2 (bcrypt fallback)
-- JWT token generation and verification
+- JWT access/refresh token generation and verification
 - Built-in framework integrations for **FastAPI**, **Flask**, and **Django**
 - Pluggable storage backends: **SQLAlchemy** or **Django ORM**
 
@@ -30,86 +31,141 @@ pip install auth101[all]          # Everything
 
 ## Quick Start
 
+**1. Install and create auth** (SQLAlchemy with a DB URL):
+
 ```python
 from auth101 import Auth101
 from auth101.adapters import SQLAlchemyAdapter
 
-# Pass a database adapter (required)
-adapter = SQLAlchemyAdapter("sqlite:///auth.db")  # or sqlite:///:memory: for testing
+adapter = SQLAlchemyAdapter("sqlite:///auth.db")  # or "sqlite:///:memory:" for tests
 auth = Auth101(secret="change-me-in-production", database=adapter)
+```
 
-# Sign up
+**2. For a real database**, create the four tables once (SQLAlchemy only):
+
+```bash
+# Config module must define database (and optionally user / user_field_mapping for user table)
+auth101 migrate --config myapp.auth_config
+```
+
+Or omit migrate when using `sqlite:///auth.db` — the adapter creates tables on first use.
+
+**3. Use the API:**
+
+```python
+# Sign up → returns user + access_token + refresh_token + expires_in
 result = auth.sign_up("alice@example.com", "s3cr3t")
-# {"user": {"id": "...", "email": "alice@example.com", "is_active": true}, "token": "..."}
+# result["user"]: {id, name, email, email_verified, image, is_active}
+# result["access_token"], result["refresh_token"], result["expires_in"]
 
 # Sign in
 result = auth.sign_in("alice@example.com", "s3cr3t")
-# {"user": {...}, "token": "..."}
 
-# Get session from token
-session = auth.get_session(result["token"])
-# {"user": {"id": "...", "email": "alice@example.com", "is_active": true}}
+# Call your API with the access token (Bearer)
+session = auth.get_session(result["access_token"])  # {"user": {...}}
 
-# Sign out (validates the token; client discards it)
-auth.sign_out(result["token"])
-# {"success": true}
+# Refresh (get new tokens; old refresh token is revoked)
+auth.refresh(result["refresh_token"])
+
+# Logout: revoke server-side session, then discard tokens
+auth.revoke_session(result["refresh_token"])
+auth.sign_out(result["access_token"])  # validates access token
 ```
 
 ## Configuration
 
-Pass a **database adapter** and optionally **user field mapping** to use custom column names. Run `auth101 migrate` to create or update the user table in both cases; mapping only customizes the generated column names.
+Pass a **database adapter** (connection only; no table names or field mapping on the adapter). Configure **entity options** on **Auth101**.
+
+### User table: two options (mutually exclusive)
+
+- **`user`** — Customize the user table that **auth101 creates and manages**. Use `{"model_name": "users", "fields": {...}}`. **Migrate will create** this table; you only customize its name and column names.
+- **`user_field_mapping`** — Use **your own** user table (you create and manage it). Must include **`table_name`** (or `model_name`) and optionally **`fields`** (auth101 field → your column). Auth101 **never creates or migrates** this table; we only use it via the mapping. If both `user` and `user_field_mapping` are provided, **`user` wins**.
+
+Session/account/verification: if present in config, migrate skips that table; if omitted, migrate creates it with defaults.
 
 ```python
+from auth101 import Auth101
+from auth101.adapters import SQLAlchemyAdapter
+
+adapter = SQLAlchemyAdapter("sqlite:///auth.db")  # adapter takes only engine/URL
+auth = Auth101(secret="...", database=adapter)
+
+# Auth101-managed user table with custom name and column names (migrate creates it)
+auth = Auth101(
+    secret="...",
+    database=adapter,
+    user={
+        "model_name": "users",
+        "fields": {"name": "full_name", "email": "email_address"},
+    },
+)
+# session, account, verification omitted → migrate will create those tables with defaults
+
+# Your own user table (you manage it); include table_name + mapping (migrate skips user)
+auth = Auth101(
+    secret="...",
+    database=adapter,
+    user_field_mapping={
+        "table_name": "app_user",
+        "fields": {"email": "email_address", "name": "full_name"},
+    },
+)
+
+# Custom session table only
+auth = Auth101(
+    secret="...",
+    database=adapter,
+    session={"model_name": "my_sessions"},
+)
+# user, account, verification: user uses default (migrate creates user); migrate creates account, verification
+```
+
+| Parameter | Description |
+|---|---|
+| `secret` | **Required.** Secret key for signing JWT tokens. |
+| `database` | **Required.** A `DatabaseAdapter` (e.g. `SQLAlchemyAdapter(url)`, `DjangoAdapter(UserModel)`). Do not pass table names to the adapter. |
+| `user` | Optional. Customize the user table **auth101 creates and manages**: `{"model_name": "users", "fields": {...}}`. Migrate creates this table. |
+| `session` | Optional. Entity config for session table. If present, migrate skips session. |
+| `account` | Optional. Entity config for account table. If present, migrate skips account. |
+| `verification` | Optional. Entity config for verification table. If present, migrate skips verification. |
+| `user_field_mapping` | Optional. Use **your own** user table: `{"table_name": "app_user", "fields": {"email": "your_column", ...}}`. Auth101 never creates or migrates it. Mutually exclusive with `user`; if both, `user` wins. |
+| `access_token_expires_in` | Access token TTL in minutes. Default: `60`. |
+| `refresh_token_expires_in` | Refresh token TTL in minutes. Default: `10080` (7 days). |
+
+### CLI: create tables (`auth101 migrate`)
+
+- **User table:** Migrate creates it only when auth101 manages it (`user=...` or neither). If you use your own table (`user_field_mapping` with `table_name`), migrate skips the user table.
+- **Session/account/verification:** Migrate creates them when omitted from config; skips when present.
+
+```bash
+auth101 migrate --config myapp.auth_config
+```
+
+Your config module must define **either** `auth` (Auth101 instance) **or** `database` (and optionally `user_field_mapping` for your own user table):
+
+```python
+# myapp/auth_config.py (preferred)
 from auth101 import Auth101
 from auth101.adapters import SQLAlchemyAdapter
 
 adapter = SQLAlchemyAdapter("sqlite:///auth.db")
 auth = Auth101(secret="...", database=adapter)
 
-# Custom column names (migrate still creates/updates the table with these names)
-auth = Auth101(
-    secret="...",
-    database=adapter,
-    user_field_mapping={
-        "id": "userId",
-        "email": "email",
-        "password_hash": "passwordHash",
-        "is_active": "is_active",
-    },
-)
+# Auth101-managed user with custom name: migrate creates it
+# auth = Auth101(secret="...", database=adapter, user={"model_name": "users", "fields": {...}})
+
+# Your own user table: migrate skips user
+# auth = Auth101(secret="...", database=adapter, user_field_mapping={"table_name": "app_user", "fields": {...}})
 ```
-
-Run `auth101 migrate` to create or update the user table. With or without `user_field_mapping`, the CLI uses your config to create the table (default or custom column names).
-
-| Parameter | Description |
-|---|---|
-| `secret` | **Required.** Secret key for signing JWT tokens. |
-| `database` | **Required.** A `DatabaseAdapter` (e.g. `SQLAlchemyAdapter(url)`, `DjangoAdapter(UserModel)`). |
-| `user_field_mapping` | Optional. Map auth101 field names to your DB column names. Migrate still runs and creates/updates the table using these names. |
-| `token_expires_in` | Token expiration in minutes. Default: `10080` (7 days). |
-
-### CLI: create or update user table (`auth101 migrate`)
-
-Run migrate to create or update the user table. Your config’s `user_field_mapping` (if any) sets the column names used in the schema.
-
-```bash
-auth101 migrate --config myapp.auth_config
-```
-
-Your config module (e.g. `myapp/auth_config.py`) must define `database` (and optionally `user_field_mapping`):
 
 ```python
-# myapp/auth_config.py
+# Legacy: database + user_field_mapping (your own user table; migrate skips user)
 from auth101.adapters import SQLAlchemyAdapter
-
 database = SQLAlchemyAdapter("sqlite:///auth.db")
-user_field_mapping = None   # default column names (id, email, password_hash, is_active)
-
-# Or custom names (migrate still runs and uses these):
-# user_field_mapping = {"id": "userId", "password_hash": "passwordHash"}
+user_field_mapping = None   # or {"table_name": "app_user", "fields": {"email": "email_address"}}
 ```
 
-Use `--table NAME` to use a different table name (default: `users`). Adapters that don’t support migrate (e.g. Django) use their ORM’s migrations instead.
+Adapters that don’t support migrate (e.g. Django) use their ORM’s migrations instead.
 
 ## Core API
 
@@ -117,23 +173,31 @@ All methods return plain dicts, so they work with any framework or without one.
 
 ### `auth.sign_up(email, password)`
 
-Register a new user. Returns `{"user": {...}, "token": "..."}` on success.
+Register a new user. Returns `{"user": {...}, "access_token": "...", "refresh_token": "...", "expires_in": N}` on success.
 
 ### `auth.sign_in(email, password)`
 
-Authenticate an existing user. Returns `{"user": {...}, "token": "..."}` on success.
+Authenticate an existing user. Returns `{"user": {...}, "access_token": "...", "refresh_token": "...", "expires_in": N}` on success.
+
+### `auth.refresh(refresh_token)`
+
+Exchange a refresh token for new access and refresh tokens (rotation; old refresh token is revoked). Returns the same shape as sign-in.
+
+### `auth.revoke_session(refresh_token)`
+
+Revoke the session for the given refresh token (e.g. on logout). Returns `{"success": True}`.
 
 ### `auth.sign_out(token)`
 
-Validate a token and acknowledge sign-out. Returns `{"success": True}`. The client is responsible for discarding the token (JWT is stateless).
+Validate an **access** token and acknowledge sign-out. Returns `{"success": True}`. Call `revoke_session(refresh_token)` to invalidate the session server-side.
 
 ### `auth.get_session(token)`
 
-Return the user associated with a token. Returns `{"user": {...}}` on success.
+Return the user associated with an **access** token. Returns `{"user": {...}}` on success. The `user` dict has: `id`, `name`, `email`, `email_verified`, `image`, `is_active`.
 
 ### `auth.verify_token(token)`
 
-Verify a bearer token and return the corresponding `User` object, or `None`.
+Verify an access token and return the corresponding `User` object (with `.id`, `.name`, `.email`, `.email_verified`, `.image`, `.is_active`), or `None`.
 
 ### Error Responses
 
@@ -147,6 +211,7 @@ On failure, methods return `{"error": {"message": "...", "code": "..."}}` with o
 | `INVALID_TOKEN` | Token is malformed or expired |
 | `UNAUTHORIZED` | No valid token provided |
 | `USER_NOT_FOUND` | Token valid but user no longer exists |
+| `SESSION_NOT_FOUND` | Refresh token revoked or session expired |
 
 ## Framework Integrations
 
@@ -167,6 +232,7 @@ auth = Auth101(secret="change-me-in-production", database=adapter)
 app = FastAPI()
 
 # Mount auth endpoints: POST /auth/sign-up/email, /auth/sign-in/email,
+#                       POST /auth/refresh, POST /auth/revoke,
 #                       POST /auth/sign-out, GET /auth/session
 app.include_router(auth.fastapi_router(), prefix="/auth", tags=["auth"])
 
@@ -175,7 +241,7 @@ CurrentUser = auth.fastapi_current_user()
 
 @app.get("/me")
 async def me(user=Depends(CurrentUser)):
-    return {"id": user.id, "email": user.email}
+    return {"id": user.id, "name": user.name, "email": user.email}
 ```
 
 ### Flask
@@ -203,7 +269,7 @@ login_required = auth.flask_login_required()
 @app.get("/me")
 @login_required
 def me():
-    return jsonify({"id": g.auth_user.id, "email": g.auth_user.email})
+    return jsonify({"id": g.auth_user.id, "name": g.auth_user.name, "email": g.auth_user.email})
 ```
 
 ### Django
@@ -212,43 +278,49 @@ def me():
 pip install auth101[django]
 ```
 
-**1. Create your model** (`myapp/models.py`):
+**Option A – Zero-config (use auth101's default tables)**
+
+**1. Add the auth101 Django app** (`settings.py`):
 
 ```python
-import uuid
-from django.db import models
-
-class AuthUser(models.Model):
-    id            = models.CharField(max_length=36, primary_key=True,
-                                     default=lambda: str(uuid.uuid4()))
-    email         = models.EmailField(unique=True, db_index=True)
-    password_hash = models.CharField(max_length=255)
-    is_active     = models.BooleanField(default=True)
-
-    class Meta:
-        db_table = "auth_users"
+INSTALLED_APPS = [
+    ...
+    "auth101.contrib.django",
+]
 ```
 
-Then run `python manage.py makemigrations && python manage.py migrate`.
+**2. Run migrations:** `python manage.py makemigrations && python manage.py migrate`
 
-**2. Configure auth101** (`myapp/auth.py`):
+**3. Configure auth101** (`myapp/auth.py`):
 
 ```python
 from django.conf import settings
 from auth101 import Auth101
 from auth101.adapters import DjangoAdapter
-from myapp.models import AuthUser
+from auth101.contrib.django.models import Auth101User
 
 auth = Auth101(
     secret=settings.SECRET_KEY,
-    database=DjangoAdapter(AuthUser),
+    database=DjangoAdapter(Auth101User),  # session, account, verification use defaults
 )
-
 Auth101Middleware = auth.get_django_middleware()
 login_required = auth.django_login_required()
 ```
 
-**3. Add middleware** (`settings.py`):
+**Option B – Custom user model only**
+
+If you have your own User model (with fields: id, name, email, email_verified, image, is_active, created_at, updated_at), pass it and omit session/account/verification; auth101 uses its default tables for those:
+
+```python
+from myapp.models import MyUser
+auth = Auth101(secret=..., database=DjangoAdapter(MyUser))
+```
+
+**Option C – Custom models for all tables**
+
+Pass `session_model`, `account_model`, `verification_model` to use your own tables.
+
+**4. Add middleware** (`settings.py`):
 
 ```python
 MIDDLEWARE = [
@@ -257,7 +329,7 @@ MIDDLEWARE = [
 ]
 ```
 
-**4. Mount URLs** (`urls.py`):
+**5. Mount URLs** (`urls.py`):
 
 ```python
 from django.urls import include, path
@@ -269,7 +341,7 @@ urlpatterns = [
 ]
 ```
 
-**5. Protect views** (`myapp/views.py`):
+**6. Protect views** (`myapp/views.py`):
 
 ```python
 from django.http import JsonResponse
@@ -277,25 +349,40 @@ from myapp.auth import login_required
 
 @login_required
 def profile(request):
-    return JsonResponse({"email": request.auth_user.email})
+    return JsonResponse({"id": request.auth_user.id, "name": request.auth_user.name, "email": request.auth_user.email})
 ```
 
 ## Auth Endpoints
 
-All framework integrations expose the same four endpoints (relative to the mount prefix):
+All framework integrations expose the same endpoints (relative to the mount prefix):
 
 | Method | Path | Body / Header | Response |
 |---|---|---|---|
-| POST | `/sign-up/email` | `{"email": "...", "password": "..."}` | `{"user": {...}, "token": "..."}` |
-| POST | `/sign-in/email` | `{"email": "...", "password": "..."}` | `{"user": {...}, "token": "..."}` |
-| POST | `/sign-out` | `Authorization: Bearer <token>` | `{"success": true}` |
-| GET | `/session` | `Authorization: Bearer <token>` | `{"user": {...}}` |
+| POST | `/sign-up/email` | `{"email": "...", "password": "..."}` | `{"user": {...}, "access_token": "...", "refresh_token": "...", "expires_in": N}` |
+| POST | `/sign-in/email` | `{"email": "...", "password": "..."}` | `{"user": {...}, "access_token": "...", "refresh_token": "...", "expires_in": N}` |
+| POST | `/refresh` | `{"refresh_token": "..."}` | `{"user": {...}, "access_token": "...", "refresh_token": "...", "expires_in": N}` |
+| POST | `/revoke` | `{"refresh_token": "..."}` | `{"success": true}` |
+| POST | `/sign-out` | `Authorization: Bearer <access_token>` | `{"success": true}` |
+| GET | `/session` | `Authorization: Bearer <access_token>` | `{"user": {...}}` |
+
+In all responses, `user` has: `id`, `name`, `email`, `email_verified`, `image`, `is_active`.
+
+## Database schema
+
+auth101 uses four tables:
+
+- **user** – id, name, email, email_verified, image, is_active, created_at, updated_at (no password; credentials live in account).
+- **account** – id, account_id, provider_id, user_id, password (for credential), optional OAuth fields, created_at, updated_at.
+- **session** – id, token, expires_at, user_id, ip_address, user_agent, created_at, updated_at (for refresh-token revocation).
+- **verification** – id, identifier, value, expires_at, created_at, updated_at (for email verification / password reset; table ready, flows optional).
+
+With **SQLAlchemy** you pass one adapter; `auth101 migrate` creates all four. With **Django** you can use auth101’s default models (`auth101.contrib.django`) or pass your own.
 
 ## Database Persistence
 
-### SQLAlchemy
+### SQLAlchemy (one adapter, four tables)
 
-Pass a `SQLAlchemyAdapter` with a URL or engine; run `auth101 migrate` to create the user table:
+Pass a `SQLAlchemyAdapter` with a URL or engine. Run `auth101 migrate --config myapp.auth_config` to create all four tables (user, account, session, verification). No separate session or account models to pass.
 
 ```python
 from auth101.adapters import SQLAlchemyAdapter
@@ -310,31 +397,34 @@ Works with any SQLAlchemy-supported database: PostgreSQL, MySQL, SQLite, etc.
 
 ### Django ORM
 
-Pass a `DjangoAdapter` with your user model (fields: `id`, `email`, `password_hash`, `is_active`):
+Pass a `DjangoAdapter` with your user model. Session/account/verification are optional (auth101 uses default tables from `auth101.contrib.django` if omitted):
 
 ```python
 from auth101.adapters import DjangoAdapter
+from auth101.contrib.django.models import Auth101User
 
 auth = Auth101(
     secret=settings.SECRET_KEY,
-    database=DjangoAdapter(AuthUser),
+    database=DjangoAdapter(Auth101User),
 )
 ```
 
 ## Testing
 
-For unit tests and quick prototyping, use SQLite's in-memory database:
+Use SQLite in-memory so each run is isolated; tables are created on first use, no migrate needed:
 
 ```python
+from auth101 import Auth101
 from auth101.adapters import SQLAlchemyAdapter
 
 auth = Auth101(
     secret="test-secret",
     database=SQLAlchemyAdapter("sqlite:///:memory:"),
 )
+# sign_up, sign_in, get_session, refresh, etc. work as in production
 ```
 
-Data is stored in memory and is lost when the process exits, making it perfect for isolated tests.
+Data is lost when the process exits, which is ideal for unit tests.
 
 ## License
 
