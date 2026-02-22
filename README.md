@@ -2,7 +2,7 @@
 
 Simple email/password authentication for Django, FastAPI, and Flask.
 
-Configure once, mount anywhere. `auth101` uses a schema (user, account, session, verification), handles password hashing (Argon2), JWT access/refresh tokens, and optional default Django models so you can add authentication in minutes.
+Configure once, mount anywhere. `auth101` uses a schema (user, account, session, verification), handles password hashing (Argon2, bcrypt fallback), JWT access/refresh tokens with a session table for revocation, and optional default Django models so you can add authentication in minutes.
 
 ## Features
 
@@ -29,6 +29,14 @@ pip install auth101[sqlalchemy]   # SQLAlchemy (any SQL database)
 pip install auth101[all]          # Everything
 ```
 
+## How it works
+
+- **Auth101** is the main entry point: you pass a **secret**, a **database adapter** (SQLAlchemy or Django), and optional entity config (table names / field mappings). Table names and field mappings are configured on Auth101, not on the adapter.
+- The adapter returns four **stores** (user, account, session, verification) when Auth101 calls `get_user_store`, `get_session_store`, etc. with the resolved table name (or Django model) and field mapping.
+- **EmailPasswordService** handles sign-up and sign-in: creates/loads user and account (password hash in account with `provider_id="credential"`), creates a session row (with a unique `jti`), and issues access + refresh JWTs.
+- **SessionService** handles refresh (validates refresh token, looks up session by `jti`, rotates by revoking old session and issuing new tokens), revoke, sign-out, and get-session. Refresh tokens are tied to a session row so they can be revoked.
+- **Integrations** (FastAPI, Flask, Django) expose the same HTTP endpoints and call these Auth101 methods; they also provide a way to get the current user (dependency, decorator, or middleware).
+
 ## Quick Start
 
 **1. Install and create auth** (SQLAlchemy with a DB URL):
@@ -41,7 +49,7 @@ adapter = SQLAlchemyAdapter("sqlite:///auth.db")  # or "sqlite:///:memory:" for 
 auth = Auth101(secret="change-me-in-production", database=adapter)
 ```
 
-**2. For a real database**, create the four tables once (SQLAlchemy only):
+**2. For a real database**, create the auth tables once (SQLAlchemy only):
 
 ```bash
 # Config module must define database (and optionally user / user_field_mapping for user table)
@@ -318,7 +326,7 @@ auth = Auth101(secret=..., database=DjangoAdapter(MyUser))
 
 **Option C – Custom models for all tables**
 
-Pass `session_model`, `account_model`, `verification_model` to use your own tables.
+Pass `session_model`, `account_model`, and/or `verification_model` to `DjangoAdapter(...)` to use your own tables. Alternatively, pass `session`, `account`, or `verification` to `Auth101(...)` with `{"model": YourModel}`.
 
 **4. Add middleware** (`settings.py`):
 
@@ -369,20 +377,20 @@ In all responses, `user` has: `id`, `name`, `email`, `email_verified`, `image`, 
 
 ## Database schema
 
-auth101 uses four tables:
+auth101 uses four tables (default names: `users`, `account`, `session`, `verification`). Column names can be customized via entity config `fields` mapping.
 
-- **user** – id, name, email, email_verified, image, is_active, created_at, updated_at (no password; credentials live in account).
-- **account** – id, account_id, provider_id, user_id, password (for credential), optional OAuth fields, created_at, updated_at.
-- **session** – id, token, expires_at, user_id, ip_address, user_agent, created_at, updated_at (for refresh-token revocation).
-- **verification** – id, identifier, value, expires_at, created_at, updated_at (for email verification / password reset; table ready, flows optional).
+- **user** – id, name, email, email_verified, image, is_active, created_at, updated_at. No password; credentials live in the account table.
+- **account** – id, account_id, provider_id, user_id, password (for credential provider), optional OAuth fields, created_at, updated_at. One row per (user, provider); email/password uses `provider_id="credential"`.
+- **session** – id, token (stores refresh-token `jti`), expires_at, user_id, ip_address, user_agent, created_at, updated_at. Used for refresh-token revocation and rotation.
+- **verification** – id, identifier, value, expires_at, created_at, updated_at (for email verification / password reset; table is ready, flows are optional).
 
-With **SQLAlchemy** you pass one adapter; `auth101 migrate` creates all four. With **Django** you can use auth101’s default models (`auth101.contrib.django`) or pass your own.
+With **SQLAlchemy** you pass one adapter; `auth101 migrate` creates tables for any entity not customized in config. With **Django** you can use auth101’s default models (`auth101.contrib.django`) or pass your own to `DjangoAdapter` or via Auth101's entity config.
 
 ## Database Persistence
 
 ### SQLAlchemy (one adapter, four tables)
 
-Pass a `SQLAlchemyAdapter` with a URL or engine. Run `auth101 migrate --config myapp.auth_config` to create all four tables (user, account, session, verification). No separate session or account models to pass.
+Pass a `SQLAlchemyAdapter` with a URL or engine. Run `auth101 migrate --config myapp.auth_config` to create the user, account, session, and verification tables (for any entity not customized in your Auth101 config). Table and column names are configured on Auth101, not on the adapter.
 
 ```python
 from auth101.adapters import SQLAlchemyAdapter
