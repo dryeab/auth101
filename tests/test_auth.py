@@ -193,13 +193,13 @@ def test_sqlite_persistence():
         result2 = auth.sign_in("sql@example.com", "pass123")
         assert "access_token" in result2
 
-        auth._store.engine.dispose()
+        auth._wiring.store.engine.dispose()
 
         # New instance, same file
         adapter2 = SQLAlchemyAdapter(f"sqlite:///{db_path}")
         auth2 = Auth101(secret="secret-key-for-testing-purposes!!", database=adapter2)
         assert auth2.sign_in("sql@example.com", "pass123")["user"]["email"] == "sql@example.com"
-        auth2._store.engine.dispose()
+        auth2._wiring.store.engine.dispose()
     finally:
         if os.path.exists(db_path):
             try:

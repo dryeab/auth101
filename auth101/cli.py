@@ -31,7 +31,7 @@ def _load_config(config_path: str) -> Tuple[Any, Dict[str, Optional[Dict[str, An
     """Load database adapter, entity_config, and optional auth instance.
 
     Returns (database, entity_config, auth_or_none).
-    When auth is present, use auth._user_table_managed_by_auth101 for user migrate decision.
+    When auth is present, use auth._wiring for migrate data.
     When auth is None (legacy), entity_config["user"] present means skip user migrate.
     """
     try:
@@ -41,9 +41,9 @@ def _load_config(config_path: str) -> Tuple[Any, Dict[str, Optional[Dict[str, An
         sys.stderr.write("Use a dotted path, e.g. myapp.auth_config\n")
         sys.exit(1)
     auth = getattr(mod, "auth", None)
-    if auth is not None and hasattr(auth, "_adapter"):
-        database = auth._adapter
-        entity_config = getattr(auth, "_entity_config", {})
+    if auth is not None and hasattr(auth, "_wiring"):
+        database = auth._wiring.adapter
+        entity_config = auth._wiring.entity_config
         return database, entity_config, auth
     database = getattr(mod, "database", None)
     if database is None:
@@ -84,14 +84,14 @@ def _cmd_migrate(config_path: str) -> None:
 
     # User table: run migrate only when auth101 manages it (user=... or neither; not user_field_mapping).
     run_user_migrate = (
-        getattr(auth, "_user_table_managed_by_auth101", True)
+        auth._wiring.user_table_managed_by_auth101
         if auth is not None
         else entity_config.get("user") is None
     )
     if run_user_migrate:
         if auth is not None:
-            table_name = auth._resolved_tables["user"]
-            mapping = auth._resolved_mappings["user"]
+            table_name = auth._wiring.resolved_tables["user"]
+            mapping = auth._wiring.resolved_mappings["user"]
         else:
             table_name = DEFAULT_USER_TABLE
             mapping = normalize_field_mapping(None)
