@@ -32,12 +32,12 @@ pip install auth101[all]          # Everything
 ## How it works
 
 - **Auth101** is the main entry point: you pass a **secret**, a **database adapter** (SQLAlchemy or Django), and optional entity config (table names / field mappings). Table names and field mappings are configured on Auth101, not on the adapter.
-- The adapter returns four **stores** (user, account, session, verification) when Auth101 calls `get_user_store`, `get_session_store`, etc. with the resolved table name (or Django model) and field mapping.
+- Internally, a **factory** (`auth101.factory`) resolves config and builds the object graph: the adapter is asked for four **stores** (user, account, session, verification) with the resolved table name (or Django model) and field mapping; then **TokenIssuer**, **EmailPasswordService**, and **SessionService** are wired and attached to the facade.
 - **EmailPasswordService** handles sign-up and sign-in: creates/loads user and account (password hash in account with `provider_id="credential"`), creates a session row (with a unique `jti`), and issues access + refresh JWTs.
 - **SessionService** handles refresh (validates refresh token, looks up session by `jti`, rotates by revoking old session and issuing new tokens), revoke, sign-out, and get-session. Refresh tokens are tied to a session row so they can be revoked.
 - **Integrations** (FastAPI, Flask, Django) expose the same HTTP endpoints and call these Auth101 methods; they also provide a way to get the current user (dependency, decorator, or middleware).
 
-**Architecture.** Auth101 uses a layered structure: **domain** (entities) → **core** / **security** / **ports** → **features** (use cases) → **adapters** and **facade** → **integrations**. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for layers and dependency rules.
+**Architecture.** Auth101 uses a layered structure: **domain** (entities) → **core** / **security** / **ports** → **features** (use cases) → **adapters** and **factory** → **facade** → **integrations**. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for layers, dependency rules, and explicit composition (`create_auth101`, `build_auth101_wiring`).
 
 ## Quick Start
 
@@ -141,6 +141,8 @@ auth = Auth101(
 | `user_field_mapping` | Optional. Use **your own** user table: `{"table_name": "app_user", "fields": {"email": "your_column", ...}}`. Auth101 never creates or migrates it. Mutually exclusive with `user`; if both, `user` wins. |
 | `access_token_expires_in` | Access token TTL in minutes. Default: `60`. |
 | `refresh_token_expires_in` | Refresh token TTL in minutes. Default: `10080` (7 days). |
+
+**Explicit composition.** You can build Auth101 via the factory for tests or custom wiring: `from auth101.factory import create_auth101, build_auth101_wiring`. `create_auth101(secret=..., database=..., ...)` is equivalent to `Auth101(...)`. `build_auth101_wiring(...)` returns an `Auth101Wiring` with adapter, entity config, resolved tables/mappings, and wired services (used by the CLI for migrations). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### CLI: create tables (`auth101 migrate`)
 
