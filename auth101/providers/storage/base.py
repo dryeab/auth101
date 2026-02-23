@@ -2,10 +2,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import List, Optional
 
-from ...features.account.models import Account
-from ...features.email_password.models import User
-from ...features.sessions.models import Session
-from ...features.verification.models import Verification
+from ...domain import Account, Session, User, Verification
 
 
 class UserStore(ABC):

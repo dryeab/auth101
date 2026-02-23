@@ -1,4 +1,4 @@
-"""Session models (token, expiresAt, userId, ipAddress, userAgent)."""
+"""Session entity (token, expiresAt, userId, ipAddress, userAgent)."""
 
 from dataclasses import dataclass
 from datetime import datetime

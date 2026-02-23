@@ -37,6 +37,8 @@ pip install auth101[all]          # Everything
 - **SessionService** handles refresh (validates refresh token, looks up session by `jti`, rotates by revoking old session and issuing new tokens), revoke, sign-out, and get-session. Refresh tokens are tied to a session row so they can be revoked.
 - **Integrations** (FastAPI, Flask, Django) expose the same HTTP endpoints and call these Auth101 methods; they also provide a way to get the current user (dependency, decorator, or middleware).
 
+**Architecture.** Auth101 uses a layered structure: **domain** (entities) → **core** / **security** / **ports** → **features** (use cases) → **adapters** and **facade** → **integrations**. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for layers and dependency rules.
+
 ## Quick Start
 
 **1. Install and create auth** (SQLAlchemy with a DB URL):

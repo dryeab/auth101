@@ -11,10 +11,7 @@ from sqlalchemy import Boolean, Column, DateTime, MetaData, String, Table, Text,
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session as SASession, sessionmaker
 
-from ..features.account.models import Account
-from ..features.email_password.models import User
-from ..features.sessions.models import Session as SessionModel
-from ..features.verification.models import Verification
+from ..domain import Account, Session as SessionModel, User, Verification
 from ..providers.storage.base import AccountStore, SessionStore, UserStore, VerificationStore
 from .base import (
     DEFAULT_ACCOUNT_TABLE,

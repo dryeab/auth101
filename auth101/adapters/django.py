@@ -3,10 +3,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Type
 
-from ..features.account.models import Account
-from ..features.email_password.models import User
-from ..features.sessions.models import Session as SessionModel
-from ..features.verification.models import Verification
+from ..domain import Account, Session as SessionModel, User, Verification
 from ..providers.storage.base import AccountStore, SessionStore, UserStore, VerificationStore
 from .base import DatabaseAdapter, normalize_field_mapping
 

@@ -1,4 +1,4 @@
-"""Account model (one row per provider per user; password/OAuth here)."""
+"""Account entity (one row per provider per user; password/OAuth here)."""
 
 from dataclasses import dataclass
 from datetime import datetime

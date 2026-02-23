@@ -1,35 +1,14 @@
 """Session management service (access/refresh tokens and session table)."""
 
-import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, Optional
 
+from ...core.responses import error_response, user_to_dict
 from ...core.types import INVALID_TOKEN, SESSION_NOT_FOUND, UNAUTHORIZED, USER_NOT_FOUND
+from ...domain import User
 from ...providers.storage.base import SessionStore, UserStore
-from ...security.tokens import (
-    create_access_token,
-    create_refresh_token,
-    verify_access_token,
-    verify_refresh_token,
-)
-from ..email_password.models import User
-
-
-def error_response(message: str, code: str) -> Dict[str, Any]:
-    """Create a standardized error response."""
-    return {"error": {"message": message, "code": code}}
-
-
-def user_to_dict(user: User) -> Dict[str, Any]:
-    """Convert a User model to a dictionary for API responses."""
-    return {
-        "id": user.id,
-        "name": user.name,
-        "email": user.email,
-        "email_verified": user.email_verified,
-        "image": user.image or "",
-        "is_active": user.is_active,
-    }
+from ...security.tokens import verify_access_token, verify_refresh_token
+from .token_issuer import TokenIssuer
 
 
 class SessionService:
@@ -39,15 +18,13 @@ class SessionService:
         self,
         store: UserStore,
         session_store: SessionStore,
+        token_issuer: TokenIssuer,
         secret: str,
-        access_token_expires_in: int,
-        refresh_token_expires_in: int,
     ) -> None:
         self._store = store
         self._session_store = session_store
+        self._token_issuer = token_issuer
         self._secret = secret
-        self._access_token_expires_in = access_token_expires_in
-        self._refresh_token_expires_in = refresh_token_expires_in
 
     def sign_out(self, token: str) -> Dict[str, Any]:
         """Validate an access token and acknowledge sign-out.
@@ -110,7 +87,7 @@ class SessionService:
 
         # Rotate: revoke old session, create new session and tokens
         self._session_store.delete_session_by_jti(jti)
-        return self._issue_tokens(user)
+        return self._token_issuer.issue_tokens(user)
 
     def revoke_session(self, refresh_token: str) -> Dict[str, Any]:
         """Revoke the session identified by the refresh token (e.g. on logout)."""
@@ -122,30 +99,3 @@ class SessionService:
             return error_response("Invalid refresh token", INVALID_TOKEN)
         self._session_store.delete_session_by_jti(jti)
         return {"success": True}
-
-    def _issue_tokens(self, user: User) -> Dict[str, Any]:
-        """Create new session and issue access + refresh tokens (for refresh rotation)."""
-        jti = str(uuid.uuid4())
-        expires_at = datetime.utcnow() + timedelta(minutes=self._refresh_token_expires_in)
-        self._session_store.create_session(user_id=user.id, jti=jti, expires_at=expires_at)
-
-        access_token = create_access_token(
-            user_id=user.id,
-            secret_key=self._secret,
-            email=user.email,
-            expires_in_minutes=self._access_token_expires_in,
-        )
-        refresh_token = create_refresh_token(
-            user_id=user.id,
-            secret_key=self._secret,
-            jti=jti,
-            email=user.email,
-            expires_in_minutes=self._refresh_token_expires_in,
-        )
-        expires_in_seconds = self._access_token_expires_in * 60
-        return {
-            "user": user_to_dict(user),
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "expires_in": expires_in_seconds,
-        }

@@ -1,4 +1,4 @@
-"""User model (no password on user; credentials in account table)."""
+"""User entity (no password on user; credentials in account table)."""
 
 from dataclasses import dataclass, field
 from datetime import datetime

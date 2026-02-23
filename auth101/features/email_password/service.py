@@ -1,34 +1,17 @@
 """Email/password authentication service (password in account table)."""
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict
 
+from ...core.responses import error_response
 from ...core.types import VALIDATION_ERROR, USER_EXISTS, INVALID_CREDENTIALS
-from ...providers.storage.base import AccountStore, SessionStore, UserStore
+from ...domain import Account, User
+from ...providers.storage.base import AccountStore, UserStore
 from ...security.hashing import DEFAULT_PWD_CTX, hash_password, verify_password
-from ...security.tokens import create_access_token, create_refresh_token
-from ..account.models import Account
-from .models import User
+from ..sessions.token_issuer import TokenIssuer
 
 CREDENTIAL_PROVIDER_ID = "credential"
-
-
-def error_response(message: str, code: str) -> Dict[str, Any]:
-    """Create a standardized error response."""
-    return {"error": {"message": message, "code": code}}
-
-
-def user_to_dict(user: User) -> Dict[str, Any]:
-    """Convert a User model to a dictionary for API responses."""
-    return {
-        "id": user.id,
-        "name": user.name,
-        "email": user.email,
-        "email_verified": user.email_verified,
-        "image": user.image or "",
-        "is_active": user.is_active,
-    }
 
 
 class EmailPasswordService:
@@ -38,17 +21,11 @@ class EmailPasswordService:
         self,
         store: UserStore,
         account_store: AccountStore,
-        session_store: SessionStore,
-        secret: str,
-        access_token_expires_in: int,
-        refresh_token_expires_in: int,
+        token_issuer: TokenIssuer,
     ) -> None:
         self._store = store
         self._account_store = account_store
-        self._session_store = session_store
-        self._secret = secret
-        self._access_token_expires_in = access_token_expires_in
-        self._refresh_token_expires_in = refresh_token_expires_in
+        self._token_issuer = token_issuer
 
     def sign_up(self, email: str, password: str) -> Dict[str, Any]:
         email = email.lower().strip() if email else ""
@@ -81,7 +58,7 @@ class EmailPasswordService:
         )
         self._account_store.create_account(account)
 
-        return self._issue_tokens(user)
+        return self._token_issuer.issue_tokens(user)
 
     def sign_in(self, email: str, password: str) -> Dict[str, Any]:
         email = email.lower().strip() if email else ""
@@ -95,30 +72,4 @@ class EmailPasswordService:
             password, account.password, DEFAULT_PWD_CTX
         ):
             return error_response("Invalid email or password", INVALID_CREDENTIALS)
-        return self._issue_tokens(user)
-
-    def _issue_tokens(self, user: User) -> Dict[str, Any]:
-        jti = str(uuid.uuid4())
-        expires_at = datetime.utcnow() + timedelta(minutes=self._refresh_token_expires_in)
-        self._session_store.create_session(user_id=user.id, jti=jti, expires_at=expires_at)
-
-        access_token = create_access_token(
-            user_id=user.id,
-            secret_key=self._secret,
-            email=user.email,
-            expires_in_minutes=self._access_token_expires_in,
-        )
-        refresh_token = create_refresh_token(
-            user_id=user.id,
-            secret_key=self._secret,
-            jti=jti,
-            email=user.email,
-            expires_in_minutes=self._refresh_token_expires_in,
-        )
-        expires_in_seconds = self._access_token_expires_in * 60
-        return {
-            "user": user_to_dict(user),
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "expires_in": expires_in_seconds,
-        }
+        return self._token_issuer.issue_tokens(user)

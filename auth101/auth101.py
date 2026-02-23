@@ -56,9 +56,10 @@ from .adapters.base import (
     normalize_session_field_mapping,
     normalize_verification_field_mapping,
 )
+from .domain import User
 from .features.email_password.service import EmailPasswordService
 from .features.sessions.service import SessionService
-from .features.email_password.models import User
+from .features.sessions.token_issuer import TokenIssuer
 from .providers.storage.base import AccountStore, SessionStore, UserStore, VerificationStore
 
 # Keys in user_field_mapping that denote table name or nested fields (not auth101 field names).
@@ -222,20 +223,22 @@ class Auth101:
             "account": account_mapping,
             "verification": verification_mapping,
         }
-        self._email_password_service = EmailPasswordService(
-            store,
-            account_store,
+        token_issuer = TokenIssuer(
             session_store,
             secret,
             access_token_expires_in,
             refresh_token_expires_in,
         )
+        self._email_password_service = EmailPasswordService(
+            store,
+            account_store,
+            token_issuer,
+        )
         self._session_service = SessionService(
             store,
             session_store,
+            token_issuer,
             secret,
-            access_token_expires_in,
-            refresh_token_expires_in,
         )
         self._store = store
 

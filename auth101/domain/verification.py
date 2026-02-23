@@ -1,4 +1,4 @@
-"""Verification model (email verification, password reset tokens, etc.)."""
+"""Verification entity (email verification, password reset tokens, etc.)."""
 
 from dataclasses import dataclass
 from datetime import datetime
