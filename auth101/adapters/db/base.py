@@ -1,0 +1,147 @@
+from abc import ABC, abstractmethod
+from typing import Optional, Dict, Any, List
+
+from ...auth_core.domain import User, Session, Account, Verification
+
+
+
+# -----------------------------
+# User Repository
+# -----------------------------
+
+class UserRepository(ABC):
+
+    @abstractmethod
+    async def create(self, data: Dict[str, Any]) -> User:
+        pass
+
+    @abstractmethod
+    async def get_by_id(self, user_id: str) -> Optional[User]:
+        pass
+
+    @abstractmethod
+    async def get_by_email(self, email: str) -> Optional[User]:
+        pass
+
+    @abstractmethod
+    async def update(self, user_id: str, data: Dict[str, Any]) -> User:
+        pass
+
+
+# -----------------------------
+# Session Repository
+# -----------------------------
+
+class SessionRepository(ABC):
+
+    @abstractmethod
+    async def create(self, data: Dict[str, Any]) -> Session:
+        pass
+
+    @abstractmethod
+    async def get(self, session_id: str) -> Optional[Session]:
+        pass
+
+    @abstractmethod
+    async def delete(self, session_id: str) -> None:
+        pass
+
+    @abstractmethod
+    async def delete_user_sessions(self, user_id: str) -> None:
+        pass
+
+
+# -----------------------------
+# Account Repository
+# -----------------------------
+
+class AccountRepository(ABC):
+
+    @abstractmethod
+    async def link(self, data: Dict[str, Any]) -> Account:
+        pass
+
+    @abstractmethod
+    async def get(self, provider: str, provider_account_id: str) -> Optional[Account]:
+        pass
+
+    @abstractmethod
+    async def get_user_accounts(self, user_id: str) -> List[Account]:
+        pass
+
+
+# -----------------------------
+# Token Repository
+# -----------------------------
+
+class TokenRepository(ABC):
+
+    @abstractmethod
+    async def create(self, data: Dict[str, Any]) -> Verification:
+        pass
+
+    @abstractmethod
+    async def use(self, identifier: str, token: str) -> Optional[Verification]:
+        pass
+
+
+# -----------------------------
+# Plugin Table Interface
+# -----------------------------
+
+class PluginTable(ABC):
+    """
+    Plugins only get access to their own tables.
+    """
+
+    @abstractmethod
+    async def create(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        pass
+
+    @abstractmethod
+    async def find(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        pass
+
+    @abstractmethod
+    async def update(self, query: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+        pass
+
+    @abstractmethod
+    async def delete(self, query: Dict[str, Any]) -> None:
+        pass
+
+
+# -----------------------------
+# Plugin DB Registry
+# -----------------------------
+
+class PluginDatabase(ABC):
+
+    @abstractmethod
+    def get_table(self, plugin_name: str, table_name: str) -> PluginTable:
+        """
+        Returns a scoped table for the plugin.
+        Plugins cannot access core tables.
+        """
+        pass
+
+
+# -----------------------------
+# Main Adapter Interface
+# -----------------------------
+
+class AuthDatabaseAdapter(ABC):
+
+    users: UserRepository
+    sessions: SessionRepository
+    accounts: AccountRepository
+    tokens: TokenRepository
+    plugins: PluginDatabase
+
+    @abstractmethod
+    async def connect(self) -> None:
+        pass
+
+    @abstractmethod
+    async def disconnect(self) -> None:
+        pass

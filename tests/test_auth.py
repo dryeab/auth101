@@ -1,234 +1,279 @@
-"""Tests for Auth101."""
+"""
+Tests for Auth101 and its credential auth (sign up, sign in, validate).
+Uses in-memory SQLite and async core; tests run async code via asyncio.run().
+"""
 
-import os
+import asyncio
+import uuid
 
 import pytest
 
 from auth101 import Auth101
-from auth101.adapters import SQLAlchemyAdapter
-from auth101.security.tokens import verify_token
+from auth101.auth_core.config import CoreConfig
+from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAuthDatabaseAdapter
+from auth101.auth_core.credential_auth import CredentialAuth
 
 
-def _auth(**kwargs):
-    """Default in-memory auth for tests."""
-    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    return Auth101(
-        secret=kwargs.get("secret", "secret-key-for-testing-purposes!!"),
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+
+def _unique_memory_url() -> str:
+    """Distinct in-memory SQLite URL per call so tests don't share DB state."""
+    return f"sqlite:///file:mem_{uuid.uuid4().hex}?mode=memory&cache=private"
+
+
+async def make_auth(database_url: str | None = None):
+    """Create connected adapter, CoreConfig, and Auth101. Caller must disconnect."""
+    if database_url is None:
+        database_url = _unique_memory_url()
+    adapter = SQLAlchemyAuthDatabaseAdapter(database_url)
+    await adapter.connect()
+    config = CoreConfig(
         database=adapter,
-        **{k: v for k, v in kwargs.items() if k != "secret"},
+        secret="test-secret-key",
+        access_token_expires_in=60,
+        refresh_token_expires_in=60 * 24 * 7,
     )
+    auth = Auth101(config=config)
+    return auth, adapter
 
 
-# ── sign_up ───────────────────────────────────────────────────────────────────
-
-def test_sign_up_success():
-    auth = _auth(secret="test-secret-key-32bytes-padding!!")
-    result = auth.sign_up("alice@example.com", "hunter2")
-
-    assert "error" not in result
-    assert result["user"]["email"] == "alice@example.com"
-    assert "access_token" in result
-    assert "refresh_token" in result
-    assert "expires_in" in result
-
-    payload = verify_token(result["access_token"], "test-secret-key-32bytes-padding!!")
-    assert payload is not None
-    assert payload["email"] == "alice@example.com"
+# ---------------------------------------------------------------------------
+# Auth101 facade
+# ---------------------------------------------------------------------------
 
 
-def test_sign_up_duplicate():
-    auth = _auth()
-    auth.sign_up("a@b.com", "pass")
-    result = auth.sign_up("a@b.com", "pass")
-
-    assert "error" in result
-    assert result["error"]["code"] == "USER_EXISTS"
-
-
-def test_sign_up_missing_fields():
-    auth = _auth()
-    assert auth.sign_up("", "pass")["error"]["code"] == "VALIDATION_ERROR"
-    assert auth.sign_up("a@b.com", "")["error"]["code"] == "VALIDATION_ERROR"
+def test_auth101_accepts_config():
+    """Auth101 can be constructed with a CoreConfig (adapter not connected for this test)."""
+    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
+    config = CoreConfig(database=adapter, secret="test-secret")
+    auth = Auth101(config=config)
+    ca = auth.credential_auth
+    assert ca is not None
+    assert isinstance(ca, CredentialAuth)
 
 
-def test_sign_up_email_is_normalised():
-    auth = _auth()
-    result = auth.sign_up("  Alice@Example.COM  ", "pass")
-    assert result["user"]["email"] == "alice@example.com"
+def test_credential_auth_returns_same_instance():
+    """credential_auth() returns the same CredentialAuth instance."""
+    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
+    config = CoreConfig(database=adapter, secret="test-secret")
+    auth = Auth101(config=config)
+    ca1 = auth.credential_auth
+    ca2 = auth.credential_auth
+    assert ca1 is ca2
 
 
-# ── sign_in ───────────────────────────────────────────────────────────────────
-
-def test_sign_in_success():
-    auth = _auth(secret="test-secret-key-32bytes-padding!!")
-    auth.sign_up("bob@example.com", "s3cret")
-    result = auth.sign_in("bob@example.com", "s3cret")
-
-    assert "error" not in result
-    assert result["user"]["email"] == "bob@example.com"
-    assert "access_token" in result
-    assert "refresh_token" in result
+# ---------------------------------------------------------------------------
+# Sign up
+# ---------------------------------------------------------------------------
 
 
-def test_sign_in_wrong_password():
-    auth = _auth()
-    auth.sign_up("c@d.com", "right")
-    result = auth.sign_in("c@d.com", "wrong")
+def test_sign_up_returns_user_and_tokens():
+    """Sign up creates a user and returns user, access_token, refresh_token, expires_in."""
 
-    assert result["error"]["code"] == "INVALID_CREDENTIALS"
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            result = await auth.credential_auth.sign_up(
+                email="alice@example.com",
+                password="secure-password",
+            )
+            assert "user" in result
+            assert "access_token" in result
+            assert "refresh_token" in result
+            assert "expires_in" in result
+            assert result["user"].email == "alice@example.com"
+            assert result["user"].name == ""
+            assert len(result["access_token"]) > 0
+            assert len(result["refresh_token"]) > 0
+            assert isinstance(result["expires_in"], (int, float))
+        finally:
+            await adapter.disconnect()
 
-
-def test_sign_in_unknown_user():
-    auth = _auth()
-    result = auth.sign_in("nobody@example.com", "pass")
-    assert result["error"]["code"] == "INVALID_CREDENTIALS"
-
-
-# ── sign_out ──────────────────────────────────────────────────────────────────
-
-def test_sign_out_valid_token():
-    auth = _auth()
-    access_token = auth.sign_up("e@f.com", "pass")["access_token"]
-    result = auth.sign_out(access_token)
-    assert result == {"success": True}
-
-
-def test_sign_out_invalid_token():
-    auth = _auth()
-    result = auth.sign_out("not.a.valid.token")
-    assert result["error"]["code"] == "INVALID_TOKEN"
+    asyncio.run(run())
 
 
-# ── get_session ──────────────────────────────────────────────────────────────
+def test_sign_up_duplicate_email_raises():
+    """Sign up with an existing email raises ValueError."""
 
-def test_get_session_valid():
-    auth = _auth()
-    access_token = auth.sign_up("g@h.com", "pass")["access_token"]
-    result = auth.get_session(access_token)
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            await auth.credential_auth.sign_up(
+                email="bob@example.com",
+                password="password1",
+            )
+            with pytest.raises(ValueError, match="user with this email already exists"):
+                await auth.credential_auth.sign_up(
+                    email="bob@example.com",
+                    password="password2",
+                )
+        finally:
+            await adapter.disconnect()
 
-    assert "error" not in result
-    assert result["user"]["email"] == "g@h.com"
-
-
-def test_get_session_invalid_token():
-    auth = _auth()
-    result = auth.get_session("bad.token.here")
-    assert result["error"]["code"] == "UNAUTHORIZED"
-
-
-# ── verify_token ──────────────────────────────────────────────────────────────
-
-def test_verify_token_returns_user():
-    auth = _auth()
-    access_token = auth.sign_up("i@j.com", "pass")["access_token"]
-    user = auth.verify_token(access_token)
-    assert user is not None
-    assert user.email == "i@j.com"
+    asyncio.run(run())
 
 
-def test_verify_token_bad_returns_none():
-    auth = _auth()
-    assert auth.verify_token("garbage") is None
+def test_sign_up_with_name_and_extra():
+    """Sign up with name and extra stores them on the user."""
+
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            result = await auth.credential_auth.sign_up(
+                email="named@example.com",
+                password="pass",
+                name="Named User",
+                extra={"role": "admin"},
+            )
+            assert result["user"].name == "Named User"
+            assert result["user"].email == "named@example.com"
+        finally:
+            await adapter.disconnect()
+
+    asyncio.run(run())
 
 
-def test_get_session_rejects_refresh_token():
-    """Only access tokens are accepted for get_session."""
-    auth = _auth()
-    result = auth.sign_up("k@l.com", "pass")
-    refresh_token = result["refresh_token"]
-    session_result = auth.get_session(refresh_token)
-    assert "error" in session_result
-    assert session_result["error"]["code"] == "UNAUTHORIZED"
+# ---------------------------------------------------------------------------
+# Sign in
+# ---------------------------------------------------------------------------
 
 
-# ── refresh & revoke ─────────────────────────────────────────────────────────
+def test_sign_in_success_after_sign_up():
+    """After sign up, sign in with same credentials returns user and tokens."""
 
-def test_refresh_returns_new_tokens():
-    auth = _auth()
-    auth.sign_up("m@n.com", "pass")
-    result = auth.sign_in("m@n.com", "pass")
-    refresh_token = result["refresh_token"]
-    refresh_result = auth.refresh(refresh_token)
-    assert "error" not in refresh_result
-    assert refresh_result["user"]["email"] == "m@n.com"
-    assert "access_token" in refresh_result
-    assert "refresh_token" in refresh_result
-    # Rotation: new refresh token is always different (old one revoked)
-    assert refresh_result["refresh_token"] != refresh_token
-    assert "expires_in" in refresh_result
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            await auth.credential_auth.sign_up(
+                email="signin@example.com",
+                password="mypassword",
+            )
+            result = await auth.credential_auth.sign_in(
+                email="signin@example.com",
+                password="mypassword",
+            )
+            assert result is not None
+            assert result["user"].email == "signin@example.com"
+            assert "access_token" in result
+            assert "refresh_token" in result
+        finally:
+            await adapter.disconnect()
 
-
-def test_refresh_after_revoke_fails():
-    auth = _auth()
-    auth.sign_up("p@q.com", "pass")
-    result = auth.sign_in("p@q.com", "pass")
-    auth.revoke_session(result["refresh_token"])
-    refresh_result = auth.refresh(result["refresh_token"])
-    assert "error" in refresh_result
-    assert refresh_result["error"]["code"] == "SESSION_NOT_FOUND"
+    asyncio.run(run())
 
 
-def test_revoke_session_success():
-    auth = _auth()
-    auth.sign_up("r@s.com", "pass")
-    result = auth.sign_in("r@s.com", "pass")
-    revoke_result = auth.revoke_session(result["refresh_token"])
-    assert revoke_result == {"success": True}
+def test_sign_in_wrong_password_returns_none():
+    """Sign in with wrong password returns None."""
+
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            await auth.credential_auth.sign_up(
+                email="nopass@example.com",
+                password="correct",
+            )
+            result = await auth.credential_auth.sign_in(
+                email="nopass@example.com",
+                password="wrong",
+            )
+            assert result is None
+        finally:
+            await adapter.disconnect()
+
+    asyncio.run(run())
 
 
-# ── SQL persistence ───────────────────────────────────────────────────────────
+def test_sign_in_unknown_email_returns_none():
+    """Sign in with unknown email returns None."""
 
-def test_sqlite_persistence():
-    import tempfile
-    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
-        db_path = tmp.name
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            result = await auth.credential_auth.sign_in(
+                email="nobody@example.com",
+                password="any",
+            )
+            assert result is None
+        finally:
+            await adapter.disconnect()
 
-    try:
-        adapter = SQLAlchemyAdapter(f"sqlite:///{db_path}")
-        auth = Auth101(secret="secret-key-for-testing-purposes!!", database=adapter)
-
-        result = auth.sign_up("sql@example.com", "pass123")
-        assert result["user"]["email"] == "sql@example.com"
-
-        result2 = auth.sign_in("sql@example.com", "pass123")
-        assert "access_token" in result2
-
-        auth._wiring.store.engine.dispose()
-
-        # New instance, same file
-        adapter2 = SQLAlchemyAdapter(f"sqlite:///{db_path}")
-        auth2 = Auth101(secret="secret-key-for-testing-purposes!!", database=adapter2)
-        assert auth2.sign_in("sql@example.com", "pass123")["user"]["email"] == "sql@example.com"
-        auth2._wiring.store.engine.dispose()
-    finally:
-        if os.path.exists(db_path):
-            try:
-                os.unlink(db_path)
-            except PermissionError:
-                pass
+    asyncio.run(run())
 
 
-# ── config validation ─────────────────────────────────────────────────────────
-
-def test_secret_required():
-    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    with pytest.raises(ValueError, match="secret"):
-        Auth101(secret="", database=adapter)
+# ---------------------------------------------------------------------------
+# Validate credentials
+# ---------------------------------------------------------------------------
 
 
-def test_database_required():
-    with pytest.raises(ValueError, match="database"):
-        Auth101(secret="secret-key-for-testing-purposes!!", database=None)
+def test_validate_credentials_success():
+    """validate_credentials returns User when email/password match."""
+
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            await auth.credential_auth.sign_up(
+                email="validate@example.com",
+                password="secret",
+            )
+            user = await auth.credential_auth.validate_credentials(
+                email="validate@example.com",
+                password="secret",
+            )
+            assert user is not None
+            assert user.email == "validate@example.com"
+        finally:
+            await adapter.disconnect()
+
+    asyncio.run(run())
 
 
-def test_cli_migrate_runs():
-    """CLI migrate with config module that has database and no mapping runs without error."""
-    import sys
-    from auth101.cli import main
+def test_validate_credentials_wrong_password_returns_none():
+    """validate_credentials returns None when password is wrong."""
 
-    orig_argv = sys.argv
-    try:
-        sys.argv = ["auth101", "migrate", "--config", "tests.migrate_config"]
-        main()
-    finally:
-        sys.argv = orig_argv
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            await auth.credential_auth.sign_up(
+                email="val2@example.com",
+                password="right",
+            )
+            user = await auth.credential_auth.validate_credentials(
+                email="val2@example.com",
+                password="wrong",
+            )
+            assert user is None
+        finally:
+            await adapter.disconnect()
+
+    asyncio.run(run())
+
+
+# ---------------------------------------------------------------------------
+# JS-style aliases
+# ---------------------------------------------------------------------------
+
+
+def test_signUp_signIn_aliases():
+    """signUp and signIn behave like sign_up and sign_in."""
+
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            result = await auth.credential_auth.signUp(
+                email="alias@example.com",
+                password="pwd",
+            )
+            assert result["user"].email == "alias@example.com"
+            result2 = await auth.credential_auth.signIn(
+                email="alias@example.com",
+                password="pwd",
+            )
+            assert result2 is not None
+            assert result2["user"].email == "alias@example.com"
+        finally:
+            await adapter.disconnect()
+
+    asyncio.run(run())
