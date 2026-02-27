@@ -12,6 +12,8 @@ from auth101 import Auth101
 from auth101.auth_core.config import CoreConfig
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAuthDatabaseAdapter
 from auth101.auth_core.credential_auth import CredentialAuth
+from auth101.auth_core.plugins.base import Auth101Plugin
+from auth101.auth_core.api import create_route
 
 
 # ---------------------------------------------------------------------------
@@ -32,7 +34,7 @@ async def make_auth(database_url: str | None = None):
     await adapter.connect()
     config = CoreConfig(
         database=adapter,
-        secret="test-secret-key",
+        secret="test-secret-key-change-me-in-production",
         access_token_expires_in=60,
         refresh_token_expires_in=60 * 24 * 7,
     )
@@ -48,7 +50,7 @@ async def make_auth(database_url: str | None = None):
 def test_auth101_accepts_config():
     """Auth101 can be constructed with a CoreConfig (adapter not connected for this test)."""
     adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret")
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
     ca = auth.credential_auth
     assert ca is not None
@@ -58,7 +60,7 @@ def test_auth101_accepts_config():
 def test_credential_auth_returns_same_instance():
     """credential_auth() returns the same CredentialAuth instance."""
     adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret")
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
     ca1 = auth.credential_auth
     ca2 = auth.credential_auth
@@ -273,6 +275,175 @@ def test_signUp_signIn_aliases():
             )
             assert result2 is not None
             assert result2["user"].email == "alias@example.com"
+        finally:
+            await adapter.disconnect()
+
+    asyncio.run(run())
+
+
+# ---------------------------------------------------------------------------
+# Server-side plugin API (auth.plugins.<name>.<endpoint>(...))
+# ---------------------------------------------------------------------------
+
+
+def test_plugin_namespace_call_endpoint():
+    """auth.plugins.<plugin_attr>.<endpoint_name>(body=...) invokes the endpoint and returns result."""
+
+    async def hello_handler(ctx):
+        return {"message": "Hello", "path": ctx.path}
+
+    plugin = Auth101Plugin(
+        id="my-plugin",
+        endpoints={
+            "hello": create_route("/my-plugin/hello", "GET", hello_handler),
+            "echo": create_route("/my-plugin/echo", "POST", lambda ctx: {"echo": ctx.body}),
+        },
+    )
+    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production", plugins=[plugin])
+    auth = Auth101(config)
+
+    async def run():
+        out = await auth.plugins.my_plugin.hello()
+        assert out["message"] == "Hello"
+        assert out["path"] == "/my-plugin/hello"
+        out2 = await auth.plugins.my_plugin.echo(body={"foo": "bar"})
+        assert out2["echo"] == {"foo": "bar"}
+
+    asyncio.run(run())
+
+
+def test_plugin_namespace_unknown_plugin_raises():
+    """Accessing a non-existent plugin via auth.plugins raises AttributeError."""
+    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[])
+    auth = Auth101(config)
+
+    with pytest.raises(AttributeError, match="No plugin with attribute name"):
+        _ = auth.plugins.nonexistent
+
+
+def test_plugin_namespace_unknown_endpoint_raises():
+    """Calling unknown endpoint on a plugin raises AttributeError."""
+    plugin = Auth101Plugin(id="p", endpoints={"ok": create_route("/p/ok", "GET", lambda ctx: {})})
+    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
+    auth = Auth101(config)
+
+    with pytest.raises(AttributeError, match="has no endpoint"):
+        _ = auth.plugins.p.no_such_endpoint
+
+
+# ---------------------------------------------------------------------------
+# Lifecycle hooks
+# ---------------------------------------------------------------------------
+
+
+def test_lifecycle_hooks_sign_up_emits_events():
+    """Sign up emits user.create.before, user.create.after, session.create.before, session.create.after."""
+    events_called = []
+
+    async def on_user_create_before(data=None, **kwargs):
+        events_called.append(("user.create.before", data))
+
+    async def on_user_create_after(user=None, **kwargs):
+        events_called.append(("user.create.after", user))
+
+    async def on_session_create_before(user=None, **kwargs):
+        events_called.append(("session.create.before", user))
+
+    async def on_session_create_after(user=None, session=None, **kwargs):
+        events_called.append(("session.create.after", user, session))
+
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            auth.hook_manager.on("user.create.before", on_user_create_before)
+            auth.hook_manager.on("user.create.after", on_user_create_after)
+            auth.hook_manager.on("session.create.before", on_session_create_before)
+            auth.hook_manager.on("session.create.after", on_session_create_after)
+
+            result = await auth.credential_auth.sign_up(
+                email="lifecycle@example.com",
+                password="secret",
+                name="Lifecycle User",
+            )
+            assert result["user"].email == "lifecycle@example.com"
+
+            assert len(events_called) == 4
+            assert events_called[0][0] == "user.create.before"
+            assert events_called[0][1] is not None
+            assert events_called[0][1].get("email") == "lifecycle@example.com"
+            assert events_called[0][1].get("name") == "Lifecycle User"
+
+            assert events_called[1][0] == "user.create.after"
+            assert events_called[1][1] is not None
+            assert events_called[1][1].email == "lifecycle@example.com"
+
+            assert events_called[2][0] == "session.create.before"
+            assert events_called[2][1] is not None
+            assert events_called[2][1].email == "lifecycle@example.com"
+
+            assert events_called[3][0] == "session.create.after"
+            assert events_called[3][1] is not None
+            assert events_called[3][2] is not None
+        finally:
+            await adapter.disconnect()
+
+    asyncio.run(run())
+
+
+def test_lifecycle_hooks_sign_in_emits_events():
+    """Sign in emits login.before, session.create.before, session.create.after, login.after."""
+    events_called = []
+
+    async def on_login_before(email=None, **kwargs):
+        events_called.append(("login.before", email))
+
+    async def on_session_create_before(user=None, **kwargs):
+        events_called.append(("session.create.before", user))
+
+    async def on_session_create_after(user=None, session=None, **kwargs):
+        events_called.append(("session.create.after", user, session))
+
+    async def on_login_after(user=None, session=None, **kwargs):
+        events_called.append(("login.after", user, session))
+
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            await auth.credential_auth.sign_up(
+                email="login-hooks@example.com",
+                password="secret",
+            )
+            events_called.clear()
+
+            auth.hook_manager.on("login.before", on_login_before)
+            auth.hook_manager.on("session.create.before", on_session_create_before)
+            auth.hook_manager.on("session.create.after", on_session_create_after)
+            auth.hook_manager.on("login.after", on_login_after)
+
+            result = await auth.credential_auth.sign_in(
+                email="login-hooks@example.com",
+                password="secret",
+            )
+            assert result is not None
+            assert result["user"].email == "login-hooks@example.com"
+
+            assert len(events_called) == 4
+            assert events_called[0][0] == "login.before"
+            assert events_called[0][1] == "login-hooks@example.com"
+
+            assert events_called[1][0] == "session.create.before"
+            assert events_called[1][1] is not None
+
+            assert events_called[2][0] == "session.create.after"
+            assert events_called[2][1] is not None
+            assert events_called[2][2] is not None
+
+            assert events_called[3][0] == "login.after"
+            assert events_called[3][1] is not None
+            assert events_called[3][2] is not None
         finally:
             await adapter.disconnect()
 

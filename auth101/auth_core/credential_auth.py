@@ -4,6 +4,7 @@ from typing import Any, Dict, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .domain import User
+    from .hooks.hook_manager import HookManager
     from .service.session_service import SessionService
     from .service.token_service import TokenService
     from .service.user_service import UserService
@@ -34,10 +35,12 @@ class CredentialAuth:
         user_service: "UserService",
         session_service: "SessionService",
         token_service: "TokenService",
+        hook_manager: Optional["HookManager"] = None,
     ) -> None:
         self._user_service = user_service
         self._session_service = session_service
         self._token_service = token_service
+        self._hook_manager = hook_manager
 
     # ------------------------------------------------------------------
     # Core operations
@@ -71,6 +74,17 @@ class CredentialAuth:
         ``UserService.create_user`` will raise ``ValueError`` if the user already exists;
         callers can catch and map that to an HTTP error or response object.
         """
+        data = {
+            "email": email,
+            "password": password,
+            "name": name,
+            "image": image,
+            "email_verified": email_verified,
+            "is_active": is_active,
+            "extra": extra,
+        }
+        if self._hook_manager:
+            await self._hook_manager.emit("user.create.before", data=data)
         user = await self._user_service.create_user(
             email=email,
             password=password,
@@ -80,7 +94,11 @@ class CredentialAuth:
             is_active=is_active,
             extra=extra,
         )
+        if self._hook_manager:
+            await self._hook_manager.emit("user.create.after", user=user)
 
+        if self._hook_manager:
+            await self._hook_manager.emit("session.create.before", user=user)
         session_data = await self._session_service.create_session(
             user,
             ip_address=ip_address,
@@ -88,6 +106,13 @@ class CredentialAuth:
             access_expires_in_minutes=access_expires_in_minutes,
             refresh_expires_in_minutes=refresh_expires_in_minutes,
         )
+        if self._hook_manager:
+            await self._hook_manager.emit(
+                "session.create.after",
+                user=user,
+                session=session_data.get("session"),
+                session_data=session_data,
+            )
 
         # ``session_data`` already includes: session, access_token, refresh_token, expires_in
         return {"user": user, **session_data}
@@ -107,10 +132,14 @@ class CredentialAuth:
         Returns the same shape as ``sign_up`` on success, or ``None`` if the
         credentials are invalid.
         """
+        if self._hook_manager:
+            await self._hook_manager.emit("login.before", email=email)
         user = await self._user_service.verify_password(email, password)
         if user is None:
             return None
 
+        if self._hook_manager:
+            await self._hook_manager.emit("session.create.before", user=user)
         session_data = await self._session_service.create_session(
             user,
             ip_address=ip_address,
@@ -118,6 +147,19 @@ class CredentialAuth:
             access_expires_in_minutes=access_expires_in_minutes,
             refresh_expires_in_minutes=refresh_expires_in_minutes,
         )
+        if self._hook_manager:
+            await self._hook_manager.emit(
+                "session.create.after",
+                user=user,
+                session=session_data.get("session"),
+                session_data=session_data,
+            )
+            await self._hook_manager.emit(
+                "login.after",
+                user=user,
+                session=session_data.get("session"),
+                session_data=session_data,
+            )
 
         return {"user": user, **session_data}
 
