@@ -11,7 +11,7 @@ from typing import Any, Dict
 from .auth_core.config import CoreConfig, create_credential_auth
 from .auth_core.hooks.hook_manager import HookManager
 from .auth_core.hooks.context import HookContext
-from .auth_core.router import Router
+from .auth_core.endpoint_registry import EndpointRegistry
 from .auth_core.plugins.base import Auth101Plugin
 from .auth_core.plugins.plugin_loader import PluginManager
 from .auth_core.plugins.plugin_namespace import (
@@ -25,6 +25,7 @@ from .auth_core.api import (
     _json_safe,
 )
 from .auth_core.plugins.plugin_loader import load_plugins
+from .auth_core.api import create_route
 
 
 class Auth101:
@@ -34,12 +35,10 @@ class Auth101:
         
         self._config = config
         self.hook_manager = HookManager()
-        self.router = Router()
+        self.endpoint_registry = EndpointRegistry()
         self.plugin_manager = PluginManager()
-        
-        load_plugins(self, config.plugins)
-        
-        self.credential_auth = create_credential_auth(config, hook_manager=self.hook_manager)
+
+        self.credential_auth = create_credential_auth(config)
         self._session_service = self.credential_auth._session_service
 
         # Top-level request hooks from config
@@ -49,7 +48,9 @@ class Auth101:
                 list(config.hooks.after),
             )
 
-
+        # Core endpoints first (defaults), then plugins can override by name or add custom
+        self._register_core_endpoints()
+        load_plugins(self, config.plugins)
 
         # Server-side plugin API: auth.plugins.<plugin_attr>.<endpoint_name>(body=..., ...)
         plugin_map = {}
@@ -58,13 +59,10 @@ class Auth101:
                 attr_name = plugin_id_to_attr(plugin.id)
                 if attr_name not in plugin_map:
                     plugin_map[attr_name] = plugin
-                    
         self.plugins = PluginNamespaceContainer(self, plugin_map)
 
-        self._register_core_routes()
-
-    def _register_core_routes(self) -> None:
-        """Register built-in credential routes."""
+    def _register_core_endpoints(self) -> None:
+        """Register built-in credential endpoints."""
 
         async def sign_up_email_handler(ctx: HookContext) -> Dict[str, Any]:
             body = ctx.body or {}
@@ -120,10 +118,10 @@ class Auth101:
                 raise APIError.unauthorized("Invalid or expired refresh token")
             return _json_safe(result)
 
-        self.router.post("/sign-up/email", sign_up_email_handler)
-        self.router.post("/sign-in/email", sign_in_email_handler)
-        self.router.get("/get-session", get_session_handler)
-        self.router.post("/refresh", refresh_handler)
+        self.endpoint_registry.register_core("sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler))
+        self.endpoint_registry.register_core("sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler))
+        self.endpoint_registry.register_core("get_session", create_route("/get-session", "GET", get_session_handler))
+        self.endpoint_registry.register_core("refresh", create_route("/refresh", "POST", refresh_handler))
 
     async def handle_request(self, request: AuthRequest) -> AuthResponse:
         """Run the request pipeline: before hooks -> route handler -> after hooks."""
@@ -135,6 +133,7 @@ class Auth101:
             headers=request.headers,
             query=request.query,
             request=request.raw,
+            auth=self,
         )
 
         try:
@@ -142,11 +141,11 @@ class Auth101:
         except APIError as e:
             return AuthResponse(status=e.status, body={"code": e.code, "message": e.message})
 
-        found = self.router.find_route(request.method, path)
+        found = self.endpoint_registry.find_route(request.method, path)
         if not found:
             return AuthResponse(status=404, body={"code": "NOT_FOUND", "message": "Not found"})
 
-        route, _ = found
+        route = found
         try:
             result = await route.handler(ctx)
         except APIError as e:

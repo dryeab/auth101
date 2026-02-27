@@ -1,17 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, TYPE_CHECKING
+from typing import Any, List, Optional
 
 from .credential_auth import CredentialAuth
 from ..adapters.db.base import AuthDatabaseAdapter
 from .service.session_service import SessionService
 from .service.token_service import TokenService
 from .service.user_service import UserService
-
-if TYPE_CHECKING:
-    from .hooks.hook_manager import HookManager
-
 
 @dataclass
 class Hooks:
@@ -49,10 +45,7 @@ class CoreConfig:
 
 
 
-def create_credential_auth(
-    config: CoreConfig,
-    hook_manager: Optional["HookManager"] = None,
-) -> CredentialAuth:
+def create_credential_auth(config: CoreConfig) -> CredentialAuth:
     """Wire up core services from a simple config object.
 
     The config must expose at least:
@@ -64,9 +57,6 @@ def create_credential_auth(
 
         - ``access_token_expires_in`` (minutes)
         - ``refresh_token_expires_in`` (minutes)
-
-    If ``hook_manager`` is provided, CredentialAuth will emit lifecycle events
-    (user.create.before/after, session.create.before/after, login.before/after).
     """
     db: AuthDatabaseAdapter = config.database
     secret: str = config.secret
@@ -87,7 +77,6 @@ def create_credential_auth(
         user_service=user_service,
         session_service=session_service,
         token_service=token_service,
-        hook_manager=hook_manager,
     )
 
     return credential_auth

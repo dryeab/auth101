@@ -1,20 +1,8 @@
 from __future__ import annotations
 
-from collections import defaultdict
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, List, Optional, Tuple
 
 from .context import HookContext
-
-
-LIFECYCLE_EVENTS = {
-    "user.create.before",
-    "user.create.after",
-    "login.before",
-    "login.after",
-    "session.create.before",
-    "session.create.after",
-    "password.verify.before",
-}
 
 
 def _normalize_request_hook(entry: Any) -> Tuple[Optional[Callable], Callable[..., Awaitable[Any]]]:
@@ -27,14 +15,11 @@ def _normalize_request_hook(entry: Any) -> Tuple[Optional[Callable], Callable[..
 
 
 class HookManager:
+    """Request-scoped before/after hooks only (better-auth style)."""
+
     def __init__(self):
-        self._hooks: Dict[str, List[Callable[..., Awaitable[Any]]]] = defaultdict(list)
         self._before_request: List[Tuple[Optional[Callable], Callable[..., Awaitable[Any]]]] = []
         self._after_request: List[Tuple[Optional[Callable], Callable[..., Awaitable[Any]]]] = []
-
-    def on(self, event: str, handler: Callable[..., Awaitable[Any]]):
-        """Register a lifecycle event hook."""
-        self._hooks[event].append(handler)
 
     def add_before_request(self, matcher: Optional[Callable[[HookContext], bool]], handler: Callable[..., Awaitable[Any]]):
         """Register a before-request hook. matcher=None runs for all requests."""
@@ -68,21 +53,3 @@ class HookManager:
             if matcher is not None and not matcher(ctx):
                 continue
             await handler(ctx)
-
-    async def emit(self, event: str, *args, **kwargs):
-        """Run all handlers for a lifecycle event."""
-        handlers = self._hooks.get(event, [])
-        results = []
-        for handler in handlers:
-            result = await handler(*args, **kwargs)
-            results.append(result)
-        return results
-
-    async def emit_until_false(self, event: str, *args, **kwargs):
-        """Run lifecycle hooks that can block execution."""
-        handlers = self._hooks.get(event, [])
-        for handler in handlers:
-            result = await handler(*args, **kwargs)
-            if result is False:
-                return False
-        return True

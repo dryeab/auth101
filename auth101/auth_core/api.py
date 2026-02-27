@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, Optional
-from .router import Route
+from .endpoint_registry import Route
 
 
 @dataclass

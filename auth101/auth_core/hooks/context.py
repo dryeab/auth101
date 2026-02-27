@@ -20,6 +20,7 @@ class HookContext:
     headers: Optional[Dict[str, str]] = None
     query: Optional[Dict[str, str]] = None
     request: Any = None
+    auth: Any = None
     # Auth-specific context (set by pipeline: session, new_session, returned, etc.)
     context: Dict[str, Any] = field(default_factory=dict)
 

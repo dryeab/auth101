@@ -1,4 +1,4 @@
-from .hook_manager import HookManager, LIFECYCLE_EVENTS
+from .hook_manager import HookManager
 from .context import HookContext, create_auth_middleware
 
-__all__ = ["HookManager", "LIFECYCLE_EVENTS", "HookContext", "create_auth_middleware"]
+__all__ = ["HookManager", "HookContext", "create_auth_middleware"]

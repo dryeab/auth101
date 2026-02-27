@@ -13,7 +13,7 @@ from auth101.auth_core.config import CoreConfig
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAuthDatabaseAdapter
 from auth101.auth_core.credential_auth import CredentialAuth
 from auth101.auth_core.plugins.base import Auth101Plugin
-from auth101.auth_core.api import create_route
+from auth101.auth_core.api import create_route, AuthRequest
 
 
 # ---------------------------------------------------------------------------
@@ -264,12 +264,12 @@ def test_signUp_signIn_aliases():
     async def run():
         auth, adapter = await make_auth()
         try:
-            result = await auth.credential_auth.signUp(
+            result = await auth.credential_auth.sign_up(
                 email="alias@example.com",
                 password="pwd",
             )
             assert result["user"].email == "alias@example.com"
-            result2 = await auth.credential_auth.signIn(
+            result2 = await auth.credential_auth.sign_in(
                 email="alias@example.com",
                 password="pwd",
             )
@@ -334,117 +334,26 @@ def test_plugin_namespace_unknown_endpoint_raises():
         _ = auth.plugins.p.no_such_endpoint
 
 
-# ---------------------------------------------------------------------------
-# Lifecycle hooks
-# ---------------------------------------------------------------------------
+def test_plugin_overrides_core_endpoint():
+    """A plugin can override a core endpoint by using the same name; default path is kept."""
+    async def custom_sign_in(ctx):
+        return {"overridden": True, "message": "custom sign-in"}
 
-
-def test_lifecycle_hooks_sign_up_emits_events():
-    """Sign up emits user.create.before, user.create.after, session.create.before, session.create.after."""
-    events_called = []
-
-    async def on_user_create_before(data=None, **kwargs):
-        events_called.append(("user.create.before", data))
-
-    async def on_user_create_after(user=None, **kwargs):
-        events_called.append(("user.create.after", user))
-
-    async def on_session_create_before(user=None, **kwargs):
-        events_called.append(("session.create.before", user))
-
-    async def on_session_create_after(user=None, session=None, **kwargs):
-        events_called.append(("session.create.after", user, session))
+    plugin = Auth101Plugin(
+        id="override-plugin",
+        endpoints={
+            "sign_in_email": create_route("/sign-in/email", "POST", custom_sign_in),
+        },
+    )
+    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
+    auth = Auth101(config)
 
     async def run():
-        auth, adapter = await make_auth()
-        try:
-            auth.hook_manager.on("user.create.before", on_user_create_before)
-            auth.hook_manager.on("user.create.after", on_user_create_after)
-            auth.hook_manager.on("session.create.before", on_session_create_before)
-            auth.hook_manager.on("session.create.after", on_session_create_after)
-
-            result = await auth.credential_auth.sign_up(
-                email="lifecycle@example.com",
-                password="secret",
-                name="Lifecycle User",
-            )
-            assert result["user"].email == "lifecycle@example.com"
-
-            assert len(events_called) == 4
-            assert events_called[0][0] == "user.create.before"
-            assert events_called[0][1] is not None
-            assert events_called[0][1].get("email") == "lifecycle@example.com"
-            assert events_called[0][1].get("name") == "Lifecycle User"
-
-            assert events_called[1][0] == "user.create.after"
-            assert events_called[1][1] is not None
-            assert events_called[1][1].email == "lifecycle@example.com"
-
-            assert events_called[2][0] == "session.create.before"
-            assert events_called[2][1] is not None
-            assert events_called[2][1].email == "lifecycle@example.com"
-
-            assert events_called[3][0] == "session.create.after"
-            assert events_called[3][1] is not None
-            assert events_called[3][2] is not None
-        finally:
-            await adapter.disconnect()
-
-    asyncio.run(run())
-
-
-def test_lifecycle_hooks_sign_in_emits_events():
-    """Sign in emits login.before, session.create.before, session.create.after, login.after."""
-    events_called = []
-
-    async def on_login_before(email=None, **kwargs):
-        events_called.append(("login.before", email))
-
-    async def on_session_create_before(user=None, **kwargs):
-        events_called.append(("session.create.before", user))
-
-    async def on_session_create_after(user=None, session=None, **kwargs):
-        events_called.append(("session.create.after", user, session))
-
-    async def on_login_after(user=None, session=None, **kwargs):
-        events_called.append(("login.after", user, session))
-
-    async def run():
-        auth, adapter = await make_auth()
-        try:
-            await auth.credential_auth.sign_up(
-                email="login-hooks@example.com",
-                password="secret",
-            )
-            events_called.clear()
-
-            auth.hook_manager.on("login.before", on_login_before)
-            auth.hook_manager.on("session.create.before", on_session_create_before)
-            auth.hook_manager.on("session.create.after", on_session_create_after)
-            auth.hook_manager.on("login.after", on_login_after)
-
-            result = await auth.credential_auth.sign_in(
-                email="login-hooks@example.com",
-                password="secret",
-            )
-            assert result is not None
-            assert result["user"].email == "login-hooks@example.com"
-
-            assert len(events_called) == 4
-            assert events_called[0][0] == "login.before"
-            assert events_called[0][1] == "login-hooks@example.com"
-
-            assert events_called[1][0] == "session.create.before"
-            assert events_called[1][1] is not None
-
-            assert events_called[2][0] == "session.create.after"
-            assert events_called[2][1] is not None
-            assert events_called[2][2] is not None
-
-            assert events_called[3][0] == "login.after"
-            assert events_called[3][1] is not None
-            assert events_called[3][2] is not None
-        finally:
-            await adapter.disconnect()
+        req = AuthRequest(method="POST", path="/sign-in/email", body={"email": "x@y.com", "password": "p"})
+        resp = await auth.handle_request(req)
+        assert resp.status == 200
+        assert resp.body.get("overridden") is True
+        assert resp.body.get("message") == "custom sign-in"
 
     asyncio.run(run())
