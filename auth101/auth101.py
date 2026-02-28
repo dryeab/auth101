@@ -26,6 +26,7 @@ from .auth_core.api import (
 )
 from .auth_core.plugins.plugin_loader import load_plugins
 from .auth_core.api import create_route
+from .auth_core.credential_auth import register_core_endpoints
 
 
 class Auth101:
@@ -39,7 +40,6 @@ class Auth101:
         self.plugin_manager = PluginManager()
 
         self.credential_auth = create_credential_auth(config)
-        self._session_service = self.credential_auth._session_service
 
         # Top-level request hooks from config
         if config.hooks:
@@ -49,7 +49,7 @@ class Auth101:
             )
 
         # Core endpoints first (defaults), then plugins can override by name or add custom
-        self._register_core_endpoints()
+        register_core_endpoints(self)
         load_plugins(self, config.plugins)
 
         # Server-side plugin API: auth.plugins.<plugin_attr>.<endpoint_name>(body=..., ...)
@@ -60,68 +60,6 @@ class Auth101:
                 if attr_name not in plugin_map:
                     plugin_map[attr_name] = plugin
         self.plugins = PluginNamespaceContainer(self, plugin_map)
-
-    def _register_core_endpoints(self) -> None:
-        """Register built-in credential endpoints."""
-
-        async def sign_up_email_handler(ctx: HookContext) -> Dict[str, Any]:
-            body = ctx.body or {}
-            email = (body.get("email") or "").strip()
-            password = body.get("password") or ""
-            name = (body.get("name") or "").strip()
-            if not email or not password:
-                raise APIError.bad_request("email and password required")
-            try:
-                result = await self.credential_auth.sign_up(
-                    email=email,
-                    password=password,
-                    name=name,
-                    image=(body.get("image") or "").strip(),
-                )
-            except ValueError as e:
-                raise APIError.bad_request(str(e))
-            ctx.context["new_session"] = result
-            return _json_safe(result)
-
-        async def sign_in_email_handler(ctx: HookContext) -> Dict[str, Any]:
-            body = ctx.body or {}
-            email = (body.get("email") or "").strip()
-            password = body.get("password") or ""
-            if not email or not password:
-                raise APIError.bad_request("email and password required")
-            result = await self.credential_auth.sign_in(email=email, password=password)
-            if result is None:
-                raise APIError.unauthorized("Invalid credentials")
-            ctx.context["new_session"] = result
-            return _json_safe(result)
-
-        async def get_session_handler(ctx: HookContext) -> Dict[str, Any]:
-            token = None
-            if ctx.headers:
-                auth = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
-                if auth and auth.startswith("Bearer "):
-                    token = auth[7:].strip()
-            if not token:
-                raise APIError.unauthorized("Missing or invalid Authorization header")
-            user = await self._session_service.get_user_for_access_token(token)
-            if user is None:
-                raise APIError.unauthorized("Invalid or expired token")
-            return _json_safe({"user": user})
-
-        async def refresh_handler(ctx: HookContext) -> Dict[str, Any]:
-            body = ctx.body or {}
-            refresh_token = body.get("refresh_token") or ""
-            if not refresh_token:
-                raise APIError.bad_request("refresh_token required")
-            result = await self._session_service.refresh_session(refresh_token)
-            if result is None:
-                raise APIError.unauthorized("Invalid or expired refresh token")
-            return _json_safe(result)
-
-        self.endpoint_registry.register_core("sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler))
-        self.endpoint_registry.register_core("sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler))
-        self.endpoint_registry.register_core("get_session", create_route("/get-session", "GET", get_session_handler))
-        self.endpoint_registry.register_core("refresh", create_route("/refresh", "POST", refresh_handler))
 
     async def handle_request(self, request: AuthRequest) -> AuthResponse:
         """Run the request pipeline: before hooks -> route handler -> after hooks."""

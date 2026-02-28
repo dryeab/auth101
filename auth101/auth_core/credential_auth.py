@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, TYPE_CHECKING
+from .api import create_route, _json_safe, APIError
 
 if TYPE_CHECKING:
     from .domain import User
     from .service.session_service import SessionService
     from .service.token_service import TokenService
     from .service.user_service import UserService
+    from auth101.auth101 import Auth101
+    from .hooks.context import HookContext 
 
 
 class CredentialAuth:
@@ -120,3 +123,69 @@ class CredentialAuth:
     async def validate_credentials(self, email: str, password: str) -> Optional["User"]:
         """Validate email + password and return the corresponding ``User`` or ``None``."""
         return await self._user_service.verify_password(email, password)
+
+
+
+
+
+def register_core_endpoints(auth: "Auth101") -> None:
+    """Register built-in credential endpoints."""
+
+    async def sign_up_email_handler(ctx: HookContext) -> Dict[str, Any]:
+        body = ctx.body or {}
+        email = (body.get("email") or "").strip()
+        password = body.get("password") or ""
+        name = (body.get("name") or "").strip()
+        if not email or not password:
+            raise APIError.bad_request("email and password required")
+        try:
+            result = await auth.credential_auth.sign_up(
+                email=email,
+                password=password,
+                name=name,
+                image=(body.get("image") or "").strip(),
+            )
+        except ValueError as e:
+            raise APIError.bad_request(str(e))
+        ctx.context["new_session"] = result
+        return _json_safe(result)
+
+    async def sign_in_email_handler(ctx: HookContext) -> Dict[str, Any]:
+        body = ctx.body or {}
+        email = (body.get("email") or "").strip()
+        password = body.get("password") or ""
+        if not email or not password:
+            raise APIError.bad_request("email and password required")
+        result = await auth.credential_auth.sign_in(email=email, password=password)
+        if result is None:
+            raise APIError.unauthorized("Invalid credentials")
+        ctx.context["new_session"] = result
+        return _json_safe(result)
+
+    async def get_session_handler(ctx: HookContext) -> Dict[str, Any]:
+        token = None
+        if ctx.headers:
+            auth = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
+            if auth and auth.startswith("Bearer "):
+                token = auth[7:].strip()
+        if not token:
+            raise APIError.unauthorized("Missing or invalid Authorization header")
+        user = await auth.credential_auth._session_service.get_user_for_access_token(token)
+        if user is None:
+            raise APIError.unauthorized("Invalid or expired token")
+        return _json_safe({"user": user})
+
+    async def refresh_handler(ctx: HookContext) -> Dict[str, Any]:
+        body = ctx.body or {}
+        refresh_token = body.get("refresh_token") or ""
+        if not refresh_token:
+            raise APIError.bad_request("refresh_token required")
+        result = await auth.credential_auth._session_service.refresh_session(refresh_token)
+        if result is None:
+            raise APIError.unauthorized("Invalid or expired refresh token")
+        return _json_safe(result)
+
+    auth.endpoint_registry.register_core("sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler))
+    auth.endpoint_registry.register_core("sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler))
+    auth.endpoint_registry.register_core("get_session", create_route("/get-session", "GET", get_session_handler))
+    auth.endpoint_registry.register_core("refresh", create_route("/refresh", "POST", refresh_handler))
