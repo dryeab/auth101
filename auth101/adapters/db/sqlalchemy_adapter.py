@@ -26,6 +26,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 
+from ...auth_core.domain import Account, Session, User, Verification
+from ...auth_core.plugins.schema import normalize_plugin_schema
 from .base import (
     AccountRepository,
     AuthDatabaseAdapter,
@@ -35,9 +37,6 @@ from .base import (
     TokenRepository,
     UserRepository,
 )
-from ...auth_core.domain import Account, Session, User, Verification
-from ...auth_core.plugins.schema import normalize_plugin_schema
-
 
 # ---------------------------------------------------------------------------
 # Core table builders
@@ -109,9 +108,7 @@ def _build_verification_table(
     )
 
 
-def _build_plugin_table(
-    metadata: MetaData, table_name: str
-) -> Table:
+def _build_plugin_table(metadata: MetaData, table_name: str) -> Table:
     """Generic plugin table: simple key/value (JSON) store.
 
     We intentionally keep the schema minimal and only support lookups by `id`.
@@ -328,9 +325,7 @@ class SQLAlchemySessionRepository(SessionRepository):
     async def delete(self, session_id: str) -> None:
         def op() -> None:
             with self._engine.begin() as conn:
-                conn.execute(
-                    delete(self._table).where(self._table.c.id == session_id)
-                )
+                conn.execute(delete(self._table).where(self._table.c.id == session_id))
 
         await _run_in_thread(op)
 
@@ -404,9 +399,7 @@ class SQLAlchemyAccountRepository(AccountRepository):
 
         return await _run_in_thread(op)
 
-    async def get(
-        self, provider: str, provider_account_id: str
-    ) -> Optional[Account]:
+    async def get(self, provider: str, provider_account_id: str) -> Optional[Account]:
         def op() -> Optional[Account]:
             with self._engine.begin() as conn:
                 row = conn.execute(
@@ -559,7 +552,9 @@ class SQLAlchemyPluginTable(PluginTable):
         def op() -> Dict[str, Any]:
             record_id = query.get("id")
             if record_id is None:
-                raise ValueError("only id-based queries are supported for plugin tables")
+                raise ValueError(
+                    "only id-based queries are supported for plugin tables"
+                )
             now = datetime.utcnow()
             with self._engine.begin() as conn:
                 row = conn.execute(
@@ -586,9 +581,7 @@ class SQLAlchemyPluginTable(PluginTable):
             if record_id is None:
                 return
             with self._engine.begin() as conn:
-                conn.execute(
-                    delete(self._table).where(self._table.c.id == record_id)
-                )
+                conn.execute(delete(self._table).where(self._table.c.id == record_id))
 
         await _run_in_thread(op)
 
@@ -651,7 +644,9 @@ class SQLAlchemyPluginTableTyped(PluginTable):
         def op() -> Dict[str, Any]:
             record_id = query.get("id")
             if record_id is None:
-                raise ValueError("only id-based queries are supported for plugin tables")
+                raise ValueError(
+                    "only id-based queries are supported for plugin tables"
+                )
             now = datetime.utcnow()
             update_vals = {"updated_at": now}
             for col in self._table.c:
@@ -661,9 +656,9 @@ class SQLAlchemyPluginTableTyped(PluginTable):
                     update_vals[col.name] = data[col.name]
             with self._engine.begin() as conn:
                 conn.execute(
-                    update(self._table).where(self._table.c.id == record_id).values(
-                        **update_vals
-                    )
+                    update(self._table)
+                    .where(self._table.c.id == record_id)
+                    .values(**update_vals)
                 )
                 row = conn.execute(
                     select(self._table).where(self._table.c.id == record_id)
@@ -680,9 +675,7 @@ class SQLAlchemyPluginTableTyped(PluginTable):
             if record_id is None:
                 return
             with self._engine.begin() as conn:
-                conn.execute(
-                    delete(self._table).where(self._table.c.id == record_id)
-                )
+                conn.execute(delete(self._table).where(self._table.c.id == record_id))
 
         await _run_in_thread(op)
 
@@ -737,7 +730,7 @@ class SQLAlchemyPluginDatabase(PluginDatabase):
 # ---------------------------------------------------------------------------
 
 
-class SQLAlchemyAuthDatabaseAdapter(AuthDatabaseAdapter):
+class SQLAlchemyAdapter(AuthDatabaseAdapter):
     """Concrete `AuthDatabaseAdapter` backed by SQLAlchemy Core.
 
     Pass a connection string; the adapter creates the engine and is ready
@@ -760,9 +753,7 @@ class SQLAlchemyAuthDatabaseAdapter(AuthDatabaseAdapter):
 
         self._metadata = MetaData()
 
-        self.users = SQLAlchemyUserRepository(
-            self._engine, self._metadata, user_table
-        )
+        self.users = SQLAlchemyUserRepository(self._engine, self._metadata, user_table)
         self.sessions = SQLAlchemySessionRepository(
             self._engine, self._metadata, session_table
         )

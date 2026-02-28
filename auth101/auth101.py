@@ -74,6 +74,21 @@ class Auth101:
                     plugin_map[attr_name] = plugin
         self.plugins = PluginNamespaceContainer(self, plugin_map)
 
+    def fastapi_router(self) -> Any:
+        """Return a FastAPI APIRouter for this Auth101 instance. Mount with include_router(..., prefix='/auth', tags=['auth'])."""
+        from .integrations.fastapi import fastapi_router as _fastapi_router
+        return _fastapi_router(self)
+
+    def flask_router(self) -> Any:
+        """Return a Flask Blueprint for this Auth101 instance. Mount with register_blueprint(..., url_prefix='/auth')."""
+        from .integrations.flask import flask_router as _flask_router
+        return _flask_router(self)
+
+    def django_urlpatterns(self) -> Any:
+        """Return Django urlpatterns for this Auth101 instance. Mount with path('auth/', include(auth.django_urlpatterns()))."""
+        from .integrations.django import django_urlpatterns as _django_urlpatterns
+        return _django_urlpatterns(self)
+
     async def handle_request(self, request: AuthRequest) -> AuthResponse:
         """Run the request pipeline: before hooks -> route handler -> after hooks."""
         path = request.path if request.path.startswith("/") else "/" + request.path.strip("/")

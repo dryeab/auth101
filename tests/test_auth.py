@@ -7,16 +7,15 @@ import asyncio
 import uuid
 
 import pytest
+from sqlalchemy import text
 
 from auth101 import Auth101
+from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
+from auth101.auth_core.api import AuthRequest, create_route
 from auth101.auth_core.config import CoreConfig
-from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAuthDatabaseAdapter
 from auth101.auth_core.credential_auth import CredentialAuth
 from auth101.auth_core.plugins.base import Auth101Plugin
 from auth101.auth_core.plugins.schema import normalize_plugin_schema
-from auth101.auth_core.api import create_route, AuthRequest
-from sqlalchemy import text
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -32,7 +31,7 @@ async def make_auth(database_url: str | None = None):
     """Create adapter (ready at construction), CoreConfig, and Auth101."""
     if database_url is None:
         database_url = _unique_memory_url()
-    adapter = SQLAlchemyAuthDatabaseAdapter(database_url)
+    adapter = SQLAlchemyAdapter(database_url)
     config = CoreConfig(
         database=adapter,
         secret="test-secret-key-change-me-in-production",
@@ -50,8 +49,10 @@ async def make_auth(database_url: str | None = None):
 
 def test_auth101_accepts_config():
     """Auth101 can be constructed with a CoreConfig (adapter is ready at construction)."""
-    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
+    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
+    config = CoreConfig(
+        database=adapter, secret="test-secret-key-change-me-in-production"
+    )
     auth = Auth101(config=config)
     ca = auth.credential_auth
     assert ca is not None
@@ -60,8 +61,10 @@ def test_auth101_accepts_config():
 
 def test_credential_auth_returns_same_instance():
     """credential_auth() returns the same CredentialAuth instance."""
-    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
+    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
+    config = CoreConfig(
+        database=adapter, secret="test-secret-key-change-me-in-production"
+    )
     auth = Auth101(config=config)
     ca1 = auth.credential_auth
     ca2 = auth.credential_auth
@@ -297,11 +300,17 @@ def test_plugin_namespace_call_endpoint():
         id="my-plugin",
         endpoints={
             "hello": create_route("/my-plugin/hello", "GET", hello_handler),
-            "echo": create_route("/my-plugin/echo", "POST", lambda ctx: {"echo": ctx.body}),
+            "echo": create_route(
+                "/my-plugin/echo", "POST", lambda ctx: {"echo": ctx.body}
+            ),
         },
     )
-    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production", plugins=[plugin])
+    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
+    config = CoreConfig(
+        database=adapter,
+        secret="test-secret-key-change-me-in-production",
+        plugins=[plugin],
+    )
     auth = Auth101(config)
 
     async def run():
@@ -316,8 +325,10 @@ def test_plugin_namespace_call_endpoint():
 
 def test_plugin_namespace_unknown_plugin_raises():
     """Accessing a non-existent plugin via auth.plugins raises AttributeError."""
-    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[])
+    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
+    config = CoreConfig(
+        database=adapter, secret="test-secret-key-change-me", plugins=[]
+    )
     auth = Auth101(config)
 
     with pytest.raises(AttributeError, match="No plugin with attribute name"):
@@ -326,9 +337,13 @@ def test_plugin_namespace_unknown_plugin_raises():
 
 def test_plugin_namespace_unknown_endpoint_raises():
     """Calling unknown endpoint on a plugin raises AttributeError."""
-    plugin = Auth101Plugin(id="p", endpoints={"ok": create_route("/p/ok", "GET", lambda ctx: {})})
-    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
+    plugin = Auth101Plugin(
+        id="p", endpoints={"ok": create_route("/p/ok", "GET", lambda ctx: {})}
+    )
+    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
+    config = CoreConfig(
+        database=adapter, secret="test-secret-key-change-me", plugins=[plugin]
+    )
     auth = Auth101(config)
 
     with pytest.raises(AttributeError, match="has no endpoint"):
@@ -337,6 +352,7 @@ def test_plugin_namespace_unknown_endpoint_raises():
 
 def test_plugin_overrides_core_endpoint():
     """A plugin can override a core endpoint by using the same name; default path is kept."""
+
     async def custom_sign_in(ctx):
         return {"overridden": True, "message": "custom sign-in"}
 
@@ -346,12 +362,18 @@ def test_plugin_overrides_core_endpoint():
             "sign_in_email": create_route("/sign-in/email", "POST", custom_sign_in),
         },
     )
-    adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
+    adapter = SQLAlchemyAdapter("sqlite:///:memory:")
+    config = CoreConfig(
+        database=adapter, secret="test-secret-key-change-me", plugins=[plugin]
+    )
     auth = Auth101(config)
 
     async def run():
-        req = AuthRequest(method="POST", path="/sign-in/email", body={"email": "x@y.com", "password": "p"})
+        req = AuthRequest(
+            method="POST",
+            path="/sign-in/email",
+            body={"email": "x@y.com", "password": "p"},
+        )
         resp = await auth.handle_request(req)
         assert resp.status == 200
         assert resp.body.get("overridden") is True
@@ -482,7 +504,14 @@ def test_plugin_schema_table_created_in_database():
                     ).fetchall()
                     # PRAGMA table_info returns (cid, name, type, notnull, dflt_value, pk)
                     col_names = [p[1] for p in pragma]
-                    expected = {"id", "key", "count", "window_start", "created_at", "updated_at"}
+                    expected = {
+                        "id",
+                        "key",
+                        "count",
+                        "window_start",
+                        "created_at",
+                        "updated_at",
+                    }
                     assert expected.issubset(set(col_names)), (
                         f"Table {physical_name} has columns {col_names}; "
                         f"expected at least {expected}"
