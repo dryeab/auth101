@@ -165,9 +165,9 @@ def register_core_endpoints(auth: "Auth101") -> None:
     async def get_session_handler(ctx: HookContext) -> Dict[str, Any]:
         token = None
         if ctx.headers:
-            auth = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
-            if auth and auth.startswith("Bearer "):
-                token = auth[7:].strip()
+            auth_header = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
+            if auth_header and auth_header.startswith("Bearer "):
+                token = auth_header[7:].strip()
         if not token:
             raise APIError.unauthorized("Missing or invalid Authorization header")
         user = await auth.credential_auth._session_service.get_user_for_access_token(token)
@@ -187,5 +187,5 @@ def register_core_endpoints(auth: "Auth101") -> None:
 
     auth.endpoint_registry.register_core("sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler))
     auth.endpoint_registry.register_core("sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler))
-    auth.endpoint_registry.register_core("get_session", create_route("/get-session", "GET", get_session_handler))
+    auth.endpoint_registry.register_core("get_session", create_route("/session", "GET", get_session_handler))
     auth.endpoint_registry.register_core("refresh", create_route("/refresh", "POST", refresh_handler))
