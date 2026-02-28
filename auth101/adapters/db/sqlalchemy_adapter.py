@@ -13,6 +13,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Integer,
     MetaData,
     String,
     Table,
@@ -35,6 +36,7 @@ from .base import (
     UserRepository,
 )
 from ...auth_core.domain import Account, Session, User, Verification
+from ...auth_core.plugins.schema import normalize_plugin_schema
 
 
 # ---------------------------------------------------------------------------
@@ -123,6 +125,32 @@ def _build_plugin_table(
         Column("created_at", DateTime, nullable=False),
         Column("updated_at", DateTime, nullable=False),
     )
+
+
+def _build_plugin_table_from_schema(
+    metadata: MetaData, table_name: str, table_def: Dict[str, Any]
+) -> Table:
+    """Build a SQLAlchemy Table from a plugin schema table definition."""
+    cols = [Column("id", String(36), primary_key=True)]
+    fields = table_def.get("fields") or {}
+    for field_name, field_def in fields.items():
+        typ = field_def.get("type", "string")
+        required = field_def.get("required", True)
+        unique = field_def.get("unique", False)
+        if typ == "string":
+            col = Column(field_name, String(255), nullable=not required, unique=unique)
+        elif typ == "number":
+            col = Column(field_name, Integer, nullable=not required, unique=unique)
+        elif typ == "boolean":
+            col = Column(field_name, Boolean, nullable=not required, unique=unique)
+        elif typ == "date":
+            col = Column(field_name, DateTime, nullable=not required, unique=unique)
+        else:
+            col = Column(field_name, String(255), nullable=not required, unique=unique)
+        cols.append(col)
+    cols.append(Column("created_at", DateTime, nullable=False))
+    cols.append(Column("updated_at", DateTime, nullable=False))
+    return Table(table_name, metadata, *cols)
 
 
 async def _run_in_thread(fn, *args, **kwargs):
@@ -482,6 +510,8 @@ class SQLAlchemyTokenRepository(TokenRepository):
 
 
 class SQLAlchemyPluginTable(PluginTable):
+    """Generic plugin table (id + JSON data column)."""
+
     def __init__(self, engine: Engine, metadata: MetaData, table_name: str):
         self._engine = engine
         self._metadata = metadata
@@ -563,12 +593,107 @@ class SQLAlchemyPluginTable(PluginTable):
         await _run_in_thread(op)
 
 
+class SQLAlchemyPluginTableTyped(PluginTable):
+    """Plugin table with real columns from a schema (no JSON blob)."""
+
+    def __init__(self, engine: Engine, table: Table):
+        self._engine = engine
+        self._table = table
+        self._table.create(self._engine, checkfirst=True)
+
+    def _row_to_dict(self, row: Any) -> Dict[str, Any]:
+        m = row._mapping if hasattr(row, "_mapping") else row
+        out = dict(m)
+        for k in ("created_at", "updated_at"):
+            if k in out and hasattr(out[k], "isoformat"):
+                out[k] = out[k]  # keep as datetime for now; caller can serialize
+        return out
+
+    async def create(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        def op() -> Dict[str, Any]:
+            now = datetime.utcnow()
+            record_id = data.get("id") or str(uuid.uuid4())
+            values = {"id": record_id, "created_at": now, "updated_at": now}
+            for col in self._table.c:
+                if col.name in ("id", "created_at", "updated_at"):
+                    continue
+                if col.name in data:
+                    val = data[col.name]
+                    if hasattr(val, "isoformat"):
+                        val = val
+                    values[col.name] = val
+                elif col.nullable:
+                    values[col.name] = None
+            with self._engine.begin() as conn:
+                conn.execute(insert(self._table).values(**values))
+            return {**data, "id": record_id, "created_at": now, "updated_at": now}
+
+        return await _run_in_thread(op)
+
+    async def find(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        def op() -> Optional[Dict[str, Any]]:
+            record_id = query.get("id")
+            if record_id is None:
+                return None
+            with self._engine.begin() as conn:
+                row = conn.execute(
+                    select(self._table).where(self._table.c.id == record_id)
+                ).first()
+            if not row:
+                return None
+            return self._row_to_dict(row)
+
+        return await _run_in_thread(op)
+
+    async def update(
+        self, query: Dict[str, Any], data: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        def op() -> Dict[str, Any]:
+            record_id = query.get("id")
+            if record_id is None:
+                raise ValueError("only id-based queries are supported for plugin tables")
+            now = datetime.utcnow()
+            update_vals = {"updated_at": now}
+            for col in self._table.c:
+                if col.name in ("id", "created_at", "updated_at"):
+                    continue
+                if col.name in data:
+                    update_vals[col.name] = data[col.name]
+            with self._engine.begin() as conn:
+                conn.execute(
+                    update(self._table).where(self._table.c.id == record_id).values(
+                        **update_vals
+                    )
+                )
+                row = conn.execute(
+                    select(self._table).where(self._table.c.id == record_id)
+                ).first()
+            if not row:
+                raise ValueError("record not found")
+            return self._row_to_dict(row)
+
+        return await _run_in_thread(op)
+
+    async def delete(self, query: Dict[str, Any]) -> None:
+        def op() -> None:
+            record_id = query.get("id")
+            if record_id is None:
+                return
+            with self._engine.begin() as conn:
+                conn.execute(
+                    delete(self._table).where(self._table.c.id == record_id)
+                )
+
+        await _run_in_thread(op)
+
+
 class SQLAlchemyPluginDatabase(PluginDatabase):
     def __init__(self, engine: Engine, metadata: MetaData, prefix: str = "plugin_"):
         self._engine = engine
         self._metadata = metadata
         self._prefix = prefix
         self._tables: Dict[str, SQLAlchemyPluginTable] = {}
+        self._typed_tables: Dict[str, Table] = {}
 
     def _table_key(self, plugin_name: str, table_name: str) -> str:
         return f"{plugin_name}:{table_name}"
@@ -578,8 +703,27 @@ class SQLAlchemyPluginDatabase(PluginDatabase):
         safe_table = table_name.replace(" ", "_")
         return f"{self._prefix}{safe_plugin}_{safe_table}"
 
+    def apply_plugin_schemas(self, plugin_schemas: Dict[str, Any]) -> None:
+        for plugin_id, schema in plugin_schemas.items():
+            try:
+                normalized = normalize_plugin_schema(schema)
+            except (TypeError, ValueError):
+                continue
+            for table_name, table_def in normalized.items():
+                if table_def.get("disable_migration"):
+                    continue
+                key = self._table_key(plugin_id, table_name)
+                physical_name = self._table_name(plugin_id, table_name)
+                table = _build_plugin_table_from_schema(
+                    self._metadata, physical_name, table_def
+                )
+                table.create(self._engine, checkfirst=True)
+                self._typed_tables[key] = table
+
     def get_table(self, plugin_name: str, table_name: str) -> PluginTable:
         key = self._table_key(plugin_name, table_name)
+        if key in self._typed_tables:
+            return SQLAlchemyPluginTableTyped(self._engine, self._typed_tables[key])
         if key not in self._tables:
             physical_name = self._table_name(plugin_name, table_name)
             self._tables[key] = SQLAlchemyPluginTable(
@@ -594,7 +738,11 @@ class SQLAlchemyPluginDatabase(PluginDatabase):
 
 
 class SQLAlchemyAuthDatabaseAdapter(AuthDatabaseAdapter):
-    """Concrete `AuthDatabaseAdapter` backed by SQLAlchemy Core."""
+    """Concrete `AuthDatabaseAdapter` backed by SQLAlchemy Core.
+
+    Pass a connection string; the adapter creates the engine and is ready
+    immediately. No connect(), disconnect(), or dispose() required.
+    """
 
     def __init__(
         self,
@@ -605,62 +753,25 @@ class SQLAlchemyAuthDatabaseAdapter(AuthDatabaseAdapter):
         account_table: str = "accounts",
         verification_table: str = "verifications",
     ) -> None:
-        self._database_url = database_url
-        self._user_table_name = user_table
-        self._session_table_name = session_table
-        self._account_table_name = account_table
-        self._verification_table_name = verification_table
-
-        self._engine: Optional[Engine] = None
-        self._metadata = MetaData()
-
-        # Repositories are initialized in connect()
-        self.users: UserRepository
-        self.sessions: SessionRepository
-        self.accounts: AccountRepository
-        self.tokens: TokenRepository
-        self.plugins: PluginDatabase
-
-    async def connect(self) -> None:
-        if self._engine is not None:
-            return
-
         try:
-            engine = create_engine(self._database_url, future=True)
+            self._engine = create_engine(database_url, future=True)
         except ImportError:  # pragma: no cover - import error path
             raise ImportError("SQLAlchemy is required: pip install sqlalchemy")
 
-        self._engine = engine
+        self._metadata = MetaData()
 
-        # Initialize repositories and plugin database
         self.users = SQLAlchemyUserRepository(
-            self._engine, self._metadata, self._user_table_name
+            self._engine, self._metadata, user_table
         )
         self.sessions = SQLAlchemySessionRepository(
-            self._engine, self._metadata, self._session_table_name
+            self._engine, self._metadata, session_table
         )
         self.accounts = SQLAlchemyAccountRepository(
-            self._engine, self._metadata, self._account_table_name
+            self._engine, self._metadata, account_table
         )
         self.tokens = SQLAlchemyTokenRepository(
-            self._engine, self._metadata, self._verification_table_name
+            self._engine, self._metadata, verification_table
         )
         self.plugins = SQLAlchemyPluginDatabase(self._engine, self._metadata)
 
-        # Eagerly create all tables
-        def op() -> None:
-            self._metadata.create_all(self._engine)
-
-        await _run_in_thread(op)
-
-    async def disconnect(self) -> None:
-        if self._engine is None:
-            return
-
-        engine = self._engine
-        self._engine = None
-
-        def op() -> None:
-            engine.dispose()
-
-        await _run_in_thread(op)
+        self._metadata.create_all(self._engine)

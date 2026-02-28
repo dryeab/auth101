@@ -13,7 +13,9 @@ from auth101.auth_core.config import CoreConfig
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAuthDatabaseAdapter
 from auth101.auth_core.credential_auth import CredentialAuth
 from auth101.auth_core.plugins.base import Auth101Plugin
+from auth101.auth_core.plugins.schema import normalize_plugin_schema
 from auth101.auth_core.api import create_route, AuthRequest
+from sqlalchemy import text
 
 
 # ---------------------------------------------------------------------------
@@ -27,11 +29,10 @@ def _unique_memory_url() -> str:
 
 
 async def make_auth(database_url: str | None = None):
-    """Create connected adapter, CoreConfig, and Auth101. Caller must disconnect."""
+    """Create adapter (ready at construction), CoreConfig, and Auth101."""
     if database_url is None:
         database_url = _unique_memory_url()
     adapter = SQLAlchemyAuthDatabaseAdapter(database_url)
-    await adapter.connect()
     config = CoreConfig(
         database=adapter,
         secret="test-secret-key-change-me-in-production",
@@ -48,7 +49,7 @@ async def make_auth(database_url: str | None = None):
 
 
 def test_auth101_accepts_config():
-    """Auth101 can be constructed with a CoreConfig (adapter not connected for this test)."""
+    """Auth101 can be constructed with a CoreConfig (adapter is ready at construction)."""
     adapter = SQLAlchemyAuthDatabaseAdapter("sqlite:///:memory:")
     config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
@@ -92,7 +93,7 @@ def test_sign_up_returns_user_and_tokens():
             assert len(result["refresh_token"]) > 0
             assert isinstance(result["expires_in"], (int, float))
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -113,7 +114,7 @@ def test_sign_up_duplicate_email_raises():
                     password="password2",
                 )
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -133,7 +134,7 @@ def test_sign_up_with_name_and_extra():
             assert result["user"].name == "Named User"
             assert result["user"].email == "named@example.com"
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -162,7 +163,7 @@ def test_sign_in_success_after_sign_up():
             assert "access_token" in result
             assert "refresh_token" in result
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -183,7 +184,7 @@ def test_sign_in_wrong_password_returns_none():
             )
             assert result is None
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -200,7 +201,7 @@ def test_sign_in_unknown_email_returns_none():
             )
             assert result is None
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -227,7 +228,7 @@ def test_validate_credentials_success():
             assert user is not None
             assert user.email == "validate@example.com"
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -248,7 +249,7 @@ def test_validate_credentials_wrong_password_returns_none():
             )
             assert user is None
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -276,7 +277,7 @@ def test_signUp_signIn_aliases():
             assert result2 is not None
             assert result2["user"].email == "alias@example.com"
         finally:
-            await adapter.disconnect()
+            pass
 
     asyncio.run(run())
 
@@ -355,5 +356,197 @@ def test_plugin_overrides_core_endpoint():
         assert resp.status == 200
         assert resp.body.get("overridden") is True
         assert resp.body.get("message") == "custom sign-in"
+
+    asyncio.run(run())
+
+
+# ---------------------------------------------------------------------------
+# Plugin schemas (better-auth style)
+# ---------------------------------------------------------------------------
+
+
+def test_normalize_plugin_schema():
+    """normalize_plugin_schema validates and normalizes a plugin schema dict."""
+    schema = {
+        "rate_limit": {
+            "fields": {
+                "key": {"type": "string"},
+                "count": {"type": "number", "required": True},
+                "window_start": {"type": "date"},
+            },
+        },
+    }
+    out = normalize_plugin_schema(schema)
+    assert "rate_limit" in out
+    assert out["rate_limit"]["fields"]["key"]["type"] == "string"
+    assert out["rate_limit"]["fields"]["key"]["required"] is True
+    assert out["rate_limit"]["fields"]["count"]["type"] == "number"
+    assert out["rate_limit"]["fields"]["count"]["required"] is True
+    assert out["rate_limit"]["fields"]["window_start"]["type"] == "date"
+
+
+def test_normalize_plugin_schema_invalid_type_raises():
+    """normalize_plugin_schema raises ValueError for invalid field type."""
+    with pytest.raises(ValueError, match="type must be one of"):
+        normalize_plugin_schema({"t": {"fields": {"x": {"type": "invalid"}}}})
+
+
+def test_plugin_with_schema_creates_typed_table():
+    """Plugin with schema gets typed table; create/find/update/delete work with real columns."""
+
+    async def run():
+        plugin = Auth101Plugin(
+            id="rate-limit-plugin",
+            schema={
+                "rate_limit": {
+                    "fields": {
+                        "key": {"type": "string"},
+                        "count": {"type": "number", "required": True},
+                        "window_start": {"type": "date", "required": False},
+                    },
+                },
+            },
+        )
+        auth, adapter = await make_auth()
+        try:
+            config = CoreConfig(
+                database=adapter,
+                secret="test-secret-key-change-me",
+                plugins=[plugin],
+            )
+            auth = Auth101(config)
+            table = adapter.plugins.get_table("rate-limit-plugin", "rate_limit")
+            rec = await table.create(
+                {"key": "ip:127.0.0.1", "count": 5, "window_start": None}
+            )
+            assert "id" in rec
+            assert rec["key"] == "ip:127.0.0.1"
+            assert rec["count"] == 5
+            found = await table.find({"id": rec["id"]})
+            assert found is not None
+            assert found["key"] == "ip:127.0.0.1"
+            assert found["count"] == 5
+            updated = await table.update({"id": rec["id"]}, {"count": 10})
+            assert updated["count"] == 10
+            await table.delete({"id": rec["id"]})
+            assert await table.find({"id": rec["id"]}) is None
+        finally:
+            pass
+
+    asyncio.run(run())
+
+
+def test_plugin_schema_table_created_in_database():
+    """Plugin schema table is actually created in the database with expected columns."""
+    plugin = Auth101Plugin(
+        id="rate-limit-plugin",
+        schema={
+            "rate_limit": {
+                "fields": {
+                    "key": {"type": "string"},
+                    "count": {"type": "number", "required": True},
+                    "window_start": {"type": "date", "required": False},
+                },
+            },
+        },
+    )
+
+    async def run():
+        auth, adapter = await make_auth()
+        try:
+            config = CoreConfig(
+                database=adapter,
+                secret="test-secret-key-change-me",
+                plugins=[plugin],
+            )
+            auth = Auth101(config)
+            # Expected physical table name (same as SQLAlchemyPluginDatabase._table_name)
+            physical_name = "plugin_rate-limit-plugin_rate_limit"
+
+            def check_db():
+                with adapter._engine.connect() as conn:
+                    row = conn.execute(
+                        text(
+                            "SELECT name FROM sqlite_master "
+                            "WHERE type='table' AND name=:name"
+                        ),
+                        {"name": physical_name},
+                    ).first()
+                    assert row is not None, (
+                        f"Table {physical_name!r} not found in database. "
+                        "Plugin schema table was not created."
+                    )
+                    # PRAGMA table_info doesn't support bound params; table name is from our code
+                    pragma = conn.execute(
+                        text(f"PRAGMA table_info({physical_name!r})")
+                    ).fetchall()
+                    # PRAGMA table_info returns (cid, name, type, notnull, dflt_value, pk)
+                    col_names = [p[1] for p in pragma]
+                    expected = {"id", "key", "count", "window_start", "created_at", "updated_at"}
+                    assert expected.issubset(set(col_names)), (
+                        f"Table {physical_name} has columns {col_names}; "
+                        f"expected at least {expected}"
+                    )
+
+            check_db()
+        finally:
+            pass
+
+    asyncio.run(run())
+
+
+def test_plugin_without_schema_uses_json_table():
+    """Plugin without schema still gets a table (generic JSON store)."""
+
+    async def run():
+        plugin = Auth101Plugin(id="no-schema-plugin")
+        auth, adapter = await make_auth()
+        try:
+            config = CoreConfig(
+                database=adapter,
+                secret="test-secret-key-change-me",
+                plugins=[plugin],
+            )
+            auth = Auth101(config)
+            table = adapter.plugins.get_table("no-schema-plugin", "any_table")
+            rec = await table.create({"foo": "bar", "n": 42})
+            assert "id" in rec
+            assert rec["foo"] == "bar"
+            found = await table.find({"id": rec["id"]})
+            assert found["foo"] == "bar"
+            assert found["n"] == 42
+        finally:
+            pass
+
+    asyncio.run(run())
+
+
+def test_plugin_schema_disable_migration_skips_creation():
+    """Table with disable_migration: True is not created by apply_plugin_schemas (no error)."""
+
+    async def run():
+        plugin = Auth101Plugin(
+            id="no-migrate-plugin",
+            schema={
+                "skipped_table": {
+                    "fields": {"name": {"type": "string"}},
+                    "disable_migration": True,
+                },
+            },
+        )
+        auth, adapter = await make_auth()
+        try:
+            config = CoreConfig(
+                database=adapter,
+                secret="test-secret-key-change-me",
+                plugins=[plugin],
+            )
+            auth = Auth101(config)
+            # get_table for a skipped table falls back to generic JSON table
+            table = adapter.plugins.get_table("no-migrate-plugin", "skipped_table")
+            rec = await table.create({"name": "x"})
+            assert rec["name"] == "x"
+        finally:
+            pass
 
     asyncio.run(run())

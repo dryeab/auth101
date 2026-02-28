@@ -125,23 +125,27 @@ class PluginDatabase(ABC):
         """
         pass
 
+    def apply_plugin_schemas(self, plugin_schemas: Dict[str, Any]) -> None:
+        """
+        Optional: create/migrate tables from plugin schemas.
+        plugin_schemas: { plugin_id: { table_name: { fields: {...}, ... } } }.
+        Default no-op; adapters that support plugin schemas override this.
+        """
+        pass
+
 
 # -----------------------------
 # Main Adapter Interface
 # -----------------------------
 
 class AuthDatabaseAdapter(ABC):
+    """
+    Database adapter for auth101. Pass a connection string (or engine) to the
+    concrete adapter; it owns the connection. No connect/disconnect required.
+    """
 
     users: UserRepository
     sessions: SessionRepository
     accounts: AccountRepository
     tokens: TokenRepository
     plugins: PluginDatabase
-
-    @abstractmethod
-    async def connect(self) -> None:
-        pass
-
-    @abstractmethod
-    async def disconnect(self) -> None:
-        pass

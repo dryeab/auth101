@@ -25,6 +25,7 @@ from .auth_core.api import (
     _json_safe,
 )
 from .auth_core.plugins.plugin_loader import load_plugins
+from .auth_core.plugins.schema import normalize_plugin_schema
 from .auth_core.api import create_route
 from .auth_core.credential_auth import register_core_endpoints
 
@@ -51,6 +52,18 @@ class Auth101:
         # Core endpoints first (defaults), then plugins can override by name or add custom
         register_core_endpoints(self)
         load_plugins(self, config.plugins)
+
+        # Apply plugin schemas so adapters can create typed tables (if adapter has plugins)
+        plugin_schemas = {}
+        for plugin in self.plugin_manager.plugins:
+            schema = getattr(plugin, "schema", None)
+            if schema:
+                try:
+                    plugin_schemas[plugin.id] = normalize_plugin_schema(schema)
+                except (TypeError, ValueError):
+                    pass
+        if plugin_schemas and hasattr(config.database, "plugins") and config.database.plugins:
+            config.database.plugins.apply_plugin_schemas(plugin_schemas)
 
         # Server-side plugin API: auth.plugins.<plugin_attr>.<endpoint_name>(body=..., ...)
         plugin_map = {}
