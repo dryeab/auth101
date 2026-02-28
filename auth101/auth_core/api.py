@@ -1,4 +1,4 @@
-"""API helpers: errors, request/response, route creation (better-auth style)."""
+"""API helpers: errors, request/response, route creation."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def create_route(
     method: str,
     handler: Callable[..., Awaitable[Any]],
 ) -> Route:
-    """Create a route for use in plugins (better-auth style).
+    """Create a route for use in plugins.
 
     path: e.g. "/my-plugin/hello"
     method: "GET" or "POST"

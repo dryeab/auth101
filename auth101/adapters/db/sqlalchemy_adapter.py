@@ -741,7 +741,7 @@ class SQLAlchemyAuthDatabaseAdapter(AuthDatabaseAdapter):
     """Concrete `AuthDatabaseAdapter` backed by SQLAlchemy Core.
 
     Pass a connection string; the adapter creates the engine and is ready
-    immediately. No connect(), disconnect(), or dispose() required.
+    immediately.
     """
 
     def __init__(

@@ -15,7 +15,7 @@ def _normalize_request_hook(entry: Any) -> Tuple[Optional[Callable], Callable[..
 
 
 class HookManager:
-    """Request-scoped before/after hooks only (better-auth style)."""
+    """Request-scoped before/after hooks only."""
 
     def __init__(self):
         self._before_request: List[Tuple[Optional[Callable], Callable[..., Awaitable[Any]]]] = []

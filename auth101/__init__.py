@@ -1,4 +1,4 @@
-"""auth101 - Simple email/password authentication for Python (better-auth style)."""
+"""auth101 - Simple email/password authentication for Python."""
 
 from .auth101 import Auth101
 from .auth_core.config import CoreConfig, Hooks

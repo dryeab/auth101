@@ -1,10 +1,10 @@
-"""Plugin schema DSL (better-auth style). Optional schema for plugin tables."""
+"""Plugin schema DSL. Optional schema for plugin tables."""
 
 from __future__ import annotations
 
 from typing import Any, Dict, Literal
 
-# Field type as in better-auth: string, number, boolean, date
+# Field type: string, number, boolean, date
 PluginFieldType = Literal["string", "number", "boolean", "date"]
 
 # Optional references for foreign keys

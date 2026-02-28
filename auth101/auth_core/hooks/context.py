@@ -1,4 +1,4 @@
-"""Request-scoped hook context (better-auth style)."""
+"""Request-scoped hook context."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 class HookContext:
     """Context passed to before/after request hooks.
 
-    Mirrors better-auth's ctx: path, method, body, headers, query,
+    Mirrors ctx: path, method, body, headers, query,
     and an auth-specific context (session, new_session, etc.).
     """
 

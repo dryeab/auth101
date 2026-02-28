@@ -1,5 +1,5 @@
 """
-Auth101 - main class for the authentication system (better-auth style).
+Auth101 - main class for the authentication system.
 
 Single config, request-scoped hooks, formal plugins, credential methods on the instance.
 """
@@ -31,7 +31,7 @@ from .auth_core.credential_auth import register_core_endpoints
 
 
 class Auth101:
-    """Main Auth101 facade (better-auth style): one config, plugins, request hooks, credential API."""
+    """Main Auth101 facade: one config, plugins, request hooks, credential API."""
 
     def __init__(self, config: CoreConfig) -> None:
         

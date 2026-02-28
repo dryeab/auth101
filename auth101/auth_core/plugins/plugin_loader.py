@@ -1,4 +1,4 @@
-"""Plugin loading and context (better-auth style)."""
+"""Plugin loading and context."""
 
 from __future__ import annotations
 

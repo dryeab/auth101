@@ -11,7 +11,7 @@ from .service.user_service import UserService
 
 @dataclass
 class Hooks:
-    """Request-scoped before/after hooks (better-auth style).
+    """Request-scoped before/after hooks.
 
     Each entry can be a callable(ctx) -> awaitable, or a (matcher, handler) tuple
     where matcher(ctx) -> bool. Handlers receive HookContext.

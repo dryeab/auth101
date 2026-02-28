@@ -1,5 +1,5 @@
 """
-Named endpoint registry (better-auth style).
+Named endpoint registry.
 
 Core endpoints have stable names; plugins override by name. Overridden endpoints
 keep the default path so the client URL stays the same.
