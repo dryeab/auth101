@@ -56,3 +56,11 @@ def normalize_plugin_schema(schema: Dict[str, Any]) -> PluginSchemaDict:
             "disable_migration": table_def.get("disable_migration", False),
         }
     return out
+
+
+class PluginSchemaManager:
+    def __init__(self):
+        self.schemas: Dict[str, PluginSchemaDict] = {}
+        
+    def register_schema(self, plugin_id: str, schema: PluginSchemaDict):
+        self.schemas[plugin_id] = normalize_plugin_schema(schema)

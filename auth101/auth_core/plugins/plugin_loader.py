@@ -17,6 +17,9 @@ def load_plugins(auth: "Auth101", plugins: List[Auth101Plugin]):
         for name, route in plugin.endpoints.items():
             auth.endpoint_registry.register_plugin_endpoint(name, route)
 
+        if plugin.schema:
+            auth.schema_manager.register_schema(plugin.id, plugin.schema)
+                
         if plugin.hooks:
             before = plugin.hooks.get("before", [])
             after = plugin.hooks.get("after", [])
