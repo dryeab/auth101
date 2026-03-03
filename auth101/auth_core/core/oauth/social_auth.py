@@ -1,0 +1,94 @@
+"""Register social (OAuth) sign-in and callback endpoints when social_providers is configured."""
+
+from __future__ import annotations
+
+import secrets
+from urllib.parse import urlencode
+
+from ...api import APIError, AuthResponse, create_route, _json_safe
+from .oauth_state import consume_state, set_state
+from .oauth_service import OAuthService
+
+if False:
+    from .hooks.context import HookContext
+    from auth101.auth101 import Auth101
+
+
+def register_social_endpoints(auth: "Auth101") -> None:
+    """Register /sign-in/social and /oauth/callback/<provider> when config.social_providers is set."""
+    config = auth._config
+    social = getattr(config, "social_providers", None) or {}
+    if not social:
+        return
+
+    oauth_service = OAuthService(
+        config=config,
+        user_service=auth.credential_auth._user_service,
+        session_service=auth.credential_auth._session_service,
+        db=config.database,
+    )
+    base_url = (getattr(config, "base_url", "") or "").rstrip("/")
+    frontend_default = getattr(config, "frontend_callback_default", "") or ""
+
+    async def sign_in_social_handler(ctx: "HookContext") -> dict:
+        body = (ctx.body or {}) if ctx.method == "POST" else {}
+        query = ctx.query or {}
+        provider = (body.get("provider") or query.get("provider") or "").strip()
+        frontend_callback = (body.get("frontend_callback") or query.get("frontend_callback") or frontend_default or "").strip()
+        if not provider:
+            raise APIError.bad_request("provider required")
+        if not base_url:
+            raise APIError.bad_request("base_url must be set for OAuth")
+        callback_path = f"/oauth/callback/{provider}"
+        server_redirect_uri = f"{base_url}{callback_path}"
+        state = secrets.token_urlsafe(32)
+        set_state(state)
+        url = oauth_service.get_authorize_url(provider, server_redirect_uri, state)
+        return _json_safe({"url": url, "state": state, "frontend_callback": frontend_callback})
+
+    def make_callback_handler(provider_id: str):
+        async def handler(ctx: "HookContext"):
+            query = ctx.query or {}
+            code = query.get("code")
+            state = query.get("state")
+            if not code or not state:
+                raise APIError.bad_request("code and state required")
+            if not consume_state(state):
+                raise APIError.bad_request("Invalid or expired state")
+            server_redirect_uri = f"{base_url}/oauth/callback/{provider_id}"
+            tokens = await oauth_service.exchange_code(provider_id, code, server_redirect_uri)
+            access = tokens.get("access_token")
+            if not access:
+                raise APIError.unauthorized("No access token from provider")
+            userinfo = await oauth_service.get_user_info(provider_id, access)
+            provider_user_id = str(userinfo.get("id") or userinfo.get("sub") or "")
+            if not provider_user_id:
+                raise APIError.bad_request("No provider user id")
+            result = await oauth_service.get_or_create_user_and_session(
+                provider_id, provider_user_id, userinfo, tokens,
+                ip_address=ctx.headers.get("x-forwarded-for") if ctx.headers else None,
+                user_agent=ctx.headers.get("user-agent") if ctx.headers else None,
+            )
+            frontend_callback = (query.get("frontend_callback") or frontend_default or "/").strip()
+            at = result.get("access_token")
+            rt = result.get("refresh_token")
+            exp = result.get("expires_in", 60)
+            fragment = urlencode({"access_token": at, "refresh_token": rt or "", "expires_in": str(exp)})
+            if "#" in frontend_callback:
+                redirect_url = f"{frontend_callback}&{fragment}"
+            else:
+                redirect_url = f"{frontend_callback}#{fragment}"
+            return AuthResponse(status=302, headers={"Location": redirect_url}, body=None)
+        return handler
+
+    auth.endpoint_registry.register_plugin_endpoint(
+        "sign_in_social_get", create_route("/sign-in/social", "GET", sign_in_social_handler)
+    )
+    auth.endpoint_registry.register_plugin_endpoint(
+        "sign_in_social_post", create_route("/sign-in/social", "POST", sign_in_social_handler)
+    )
+    for provider_id in social:
+        auth.endpoint_registry.register_plugin_endpoint(
+            f"oauth_callback_{provider_id}",
+            create_route(f"/oauth/callback/{provider_id}", "GET", make_callback_handler(provider_id)),
+        )

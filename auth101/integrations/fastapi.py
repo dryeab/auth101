@@ -29,7 +29,7 @@ def fastapi_router(auth: "Auth101") -> Any:
 
     router = APIRouter()
 
-    async def _handle(path: str, request: Request) -> JSONResponse:
+    async def _handle(path: str, request: Request):
         raw_path = path.lstrip("/") if path.startswith("/") else path
         auth_path = "/" + raw_path if raw_path else "/"
 
@@ -54,8 +54,11 @@ def fastapi_router(auth: "Auth101") -> Any:
             raw=request,
         )
         response = await auth.handle_request(auth_request)
+        if response.status == 302 and response.headers and response.headers.get("Location"):
+            from fastapi.responses import RedirectResponse
+            return RedirectResponse(url=response.headers["Location"], status_code=302)
         return JSONResponse(
-            content=response.body,
+            content=response.body if response.body is not None else {},
             status_code=response.status,
             headers=response.headers or {},
         )

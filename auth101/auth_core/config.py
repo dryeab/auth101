@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
-from .credential_auth import CredentialAuth
+from .core.credential_auth.credential_auth import CredentialAuth
 from ..adapters.db.base import AuthDatabaseAdapter
 from .service.session_service import SessionService
 from .service.token_service import TokenService
@@ -33,6 +33,8 @@ class CoreConfig:
         refresh_token_expires_in: Refresh token lifetime in minutes.
         plugins: List of Auth101Plugin instances to load.
         hooks: Optional request-scoped before/after hooks.
+        social_providers: Optional dict of provider_id -> {client_id, client_secret} for OAuth.
+        frontend_callback_default: Optional default URL for OAuth redirect (e.g. https://app.example.com).
     """
 
     database: AuthDatabaseAdapter
@@ -42,6 +44,8 @@ class CoreConfig:
     refresh_token_expires_in: int = 60 * 24 * 7
     plugins: List[Any] = field(default_factory=list)
     hooks: Optional[Hooks] = None
+    social_providers: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    frontend_callback_default: str = ""
 
 
 

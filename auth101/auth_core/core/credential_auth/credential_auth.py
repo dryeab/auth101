@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, TYPE_CHECKING
-from .api import create_route, _json_safe, APIError
+from ...api import create_route, _json_safe, APIError
 
 if TYPE_CHECKING:
-    from .domain import User
-    from .service.session_service import SessionService
-    from .service.token_service import TokenService
-    from .service.user_service import UserService
+    from ...domain import User
+    from ...service.session_service import SessionService
+    from ...service.token_service import TokenService
+    from ...service.user_service import UserService
     from auth101.auth101 import Auth101
-    from .hooks.context import HookContext 
+    from ...hooks.context import HookContext 
 
 
 class CredentialAuth:

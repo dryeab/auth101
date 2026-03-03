@@ -13,7 +13,7 @@ from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
 from auth101.auth_core.api import AuthRequest, create_route
 from auth101.auth_core.config import CoreConfig
-from auth101.auth_core.credential_auth import CredentialAuth
+from auth101.auth_core.core.credential_auth.credential_auth import CredentialAuth
 from auth101.auth_core.plugins.base import Auth101Plugin
 from auth101.auth_core.plugins.schema import normalize_plugin_schema
 

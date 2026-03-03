@@ -27,7 +27,8 @@ from .auth_core.api import (
 from .auth_core.plugins.plugin_loader import load_plugins
 from .auth_core.plugins.schema import normalize_plugin_schema, PluginSchemaManager
 from .auth_core.api import create_route
-from .auth_core.credential_auth import register_core_endpoints
+from .auth_core.core.credential_auth.credential_auth import register_core_endpoints
+from .auth_core.core.oauth.social_auth import register_social_endpoints
 
 
 class Auth101:
@@ -53,6 +54,7 @@ class Auth101:
 
         # Core endpoints first (defaults), then plugins can override by name or add custom
         register_core_endpoints(self)
+        register_social_endpoints(self)
         load_plugins(self, config.plugins)
 
         # Apply plugin schemas so adapters can create typed tables (if adapter has plugins)
