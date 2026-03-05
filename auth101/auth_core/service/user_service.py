@@ -8,6 +8,13 @@ from ..domain import Account, User
 from ..security import hash_password, verify_password
 
 
+class UserAlreadyHasCredentialError(ValueError):
+    """Raised when a user with this email already has a credential (password) account."""
+
+    def __init__(self, message: str = "user with this email already exists") -> None:
+        super().__init__(message)
+
+
 class UserService:
     """High-level user operations built on top of `AuthDatabaseAdapter`.
 
@@ -107,6 +114,28 @@ class UserService:
         if password:
             await self._link_credential_account(user, email=normalised_email, password=password)
 
+        return user
+
+    async def add_credential_for_existing_user(self, email: str, password: str) -> User:
+        """Link a credential (email/password) account to an existing user.
+
+        Use when the user already exists (e.g. created via OAuth) and is now
+        signing up with email/password so both methods are linked to one user.
+
+        Raises:
+            ValueError: if no user exists for this email, or user already has a
+                credential account (they should use sign-in instead).
+        """
+        normalised_email = self._normalise_email(email)
+        user = await self._db.users.get_by_email(normalised_email)
+        if user is None:
+            raise ValueError("user not found")
+
+        existing_credential = await self._get_credential_account_for_user(user.id)
+        if existing_credential is not None:
+            raise UserAlreadyHasCredentialError()
+
+        await self._link_credential_account(user, email=normalised_email, password=password)
         return user
 
     async def get_user_by_email(self, email: str) -> Optional[User]:

@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import secrets
-from urllib.parse import urlencode
 
-from ...api import APIError, AuthResponse, create_route, _json_safe
+from ...api import APIError, AuthResponse, create_route, _json_safe, session_cookie_headers
 from .oauth_state import consume_state, set_state
 from .oauth_service import OAuthService
 
@@ -70,15 +69,11 @@ def register_social_endpoints(auth: "Auth101") -> None:
                 user_agent=ctx.headers.get("user-agent") if ctx.headers else None,
             )
             frontend_callback = (query.get("frontend_callback") or frontend_default or "/").strip()
+            redirect_url = frontend_callback or "/"
             at = result.get("access_token")
             rt = result.get("refresh_token")
-            exp = result.get("expires_in", 60)
-            fragment = urlencode({"access_token": at, "refresh_token": rt or "", "expires_in": str(exp)})
-            if "#" in frontend_callback:
-                redirect_url = f"{frontend_callback}&{fragment}"
-            else:
-                redirect_url = f"{frontend_callback}#{fragment}"
-            return AuthResponse(status=302, headers={"Location": redirect_url}, body=None)
+            headers_list = [("Location", redirect_url)] + session_cookie_headers(at, rt or "", config)
+            return AuthResponse(status=302, headers=headers_list, body=None)
         return handler
 
     auth.endpoint_registry.register_plugin_endpoint(

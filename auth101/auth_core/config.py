@@ -33,7 +33,8 @@ class CoreConfig:
         refresh_token_expires_in: Refresh token lifetime in minutes.
         plugins: List of Auth101Plugin instances to load.
         hooks: Optional request-scoped before/after hooks.
-        social_providers: Optional dict of provider_id -> {client_id, client_secret} for OAuth.
+        social_providers: Optional dict of provider_id -> {client_id, client_secret, ...} for OAuth.
+            Per-provider optional keys: prompt (e.g. "select_account" to always show account chooser).
         frontend_callback_default: Optional default URL for OAuth redirect (e.g. https://app.example.com).
     """
 

@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.auth_core.api import AuthRequest, create_route
+from auth101.auth_core.api import AuthRequest, create_route, COOKIE_ACCESS, COOKIE_REFRESH
 from auth101.auth_core.config import CoreConfig
 from auth101.auth_core.core.credential_auth.credential_auth import CredentialAuth
 from auth101.auth_core.plugins.base import Auth101Plugin
@@ -254,6 +254,151 @@ def test_validate_credentials_wrong_password_returns_none():
         finally:
             pass
 
+    asyncio.run(run())
+
+
+# ---------------------------------------------------------------------------
+# HTTP handle_request: cookies only (no tokens in body)
+# ---------------------------------------------------------------------------
+
+
+def test_sign_up_via_handle_request_sets_cookies_and_omits_tokens_from_body():
+    """POST /sign-up/email returns user and expires_in in body; tokens only in Set-Cookie."""
+    async def run():
+        auth, _ = await make_auth()
+        req = AuthRequest(
+            method="POST",
+            path="/sign-up/email",
+            body={"email": "cookieuser@example.com", "password": "secret", "name": "Cookie User"},
+        )
+        resp = await auth.handle_request(req)
+        assert resp.status == 200
+        assert "user" in resp.body
+        assert resp.body["user"]["email"] == "cookieuser@example.com"
+        assert "expires_in" in resp.body
+        assert "access_token" not in resp.body
+        assert "refresh_token" not in resp.body
+        assert isinstance(resp.headers, list)
+        set_cookies = [v for k, v in resp.headers if k == "Set-Cookie"]
+        assert len(set_cookies) == 2
+        cookie_strs = " ".join(set_cookies)
+        assert COOKIE_ACCESS in cookie_strs
+        assert COOKIE_REFRESH in cookie_strs
+    asyncio.run(run())
+
+
+def test_sign_in_via_handle_request_sets_cookies_and_omits_tokens_from_body():
+    """POST /sign-in/email returns user and expires_in in body; tokens only in Set-Cookie."""
+    async def run():
+        auth, _ = await make_auth()
+        await auth.credential_auth.sign_up(email="signincookie@example.com", password="mypass")
+        req = AuthRequest(
+            method="POST",
+            path="/sign-in/email",
+            body={"email": "signincookie@example.com", "password": "mypass"},
+        )
+        resp = await auth.handle_request(req)
+        assert resp.status == 200
+        assert "user" in resp.body
+        assert "expires_in" in resp.body
+        assert "access_token" not in resp.body
+        assert "refresh_token" not in resp.body
+        assert isinstance(resp.headers, list)
+        set_cookies = [v for k, v in resp.headers if k == "Set-Cookie"]
+        assert len(set_cookies) == 2
+        cookie_strs = " ".join(set_cookies)
+        assert COOKIE_ACCESS in cookie_strs
+        assert COOKIE_REFRESH in cookie_strs
+    asyncio.run(run())
+
+
+def test_get_session_accepts_cookie():
+    """GET /session with auth cookie returns user (no Bearer required)."""
+    async def run():
+        auth, _ = await make_auth()
+        sign_up_req = AuthRequest(
+            method="POST",
+            path="/sign-up/email",
+            body={"email": "sessioncookie@example.com", "password": "pass"},
+        )
+        sign_up_resp = await auth.handle_request(sign_up_req)
+        assert sign_up_resp.status == 200
+        assert isinstance(sign_up_resp.headers, list)
+        set_cookie_vals = [v for k, v in sign_up_resp.headers if k == "Set-Cookie"]
+        access_value = None
+        for val in set_cookie_vals:
+            if val.startswith(COOKIE_ACCESS + "="):
+                access_value = val.split(";")[0].split("=", 1)[1]
+                break
+        assert access_value is not None
+        session_req = AuthRequest(
+            method="GET",
+            path="/session",
+            headers={"Cookie": f"{COOKIE_ACCESS}={access_value}"},
+        )
+        session_resp = await auth.handle_request(session_req)
+        assert session_resp.status == 200
+        assert "user" in session_resp.body
+        assert session_resp.body["user"]["email"] == "sessioncookie@example.com"
+    asyncio.run(run())
+
+
+def test_refresh_via_handle_request_accepts_cookie_and_returns_new_cookies():
+    """POST /refresh with refresh cookie returns user and expires_in; new tokens only in Set-Cookie."""
+    async def run():
+        auth, _ = await make_auth()
+        sign_up_req = AuthRequest(
+            method="POST",
+            path="/sign-up/email",
+            body={"email": "refreshcookie@example.com", "password": "pass"},
+        )
+        sign_up_resp = await auth.handle_request(sign_up_req)
+        assert sign_up_resp.status == 200
+        assert isinstance(sign_up_resp.headers, list)
+        set_cookie_vals = [v for k, v in sign_up_resp.headers if k == "Set-Cookie"]
+        refresh_value = None
+        for val in set_cookie_vals:
+            if val.startswith(COOKIE_REFRESH + "="):
+                refresh_value = val.split(";")[0].split("=", 1)[1]
+                break
+        assert refresh_value is not None
+        refresh_req = AuthRequest(
+            method="POST",
+            path="/refresh",
+            body={},
+            headers={"Cookie": f"{COOKIE_REFRESH}={refresh_value}"},
+        )
+        refresh_resp = await auth.handle_request(refresh_req)
+        assert refresh_resp.status == 200
+        assert "user" in refresh_resp.body
+        assert "expires_in" in refresh_resp.body
+        assert "access_token" not in refresh_resp.body
+        assert "refresh_token" not in refresh_resp.body
+        assert isinstance(refresh_resp.headers, list)
+        set_cookies = [v for k, v in refresh_resp.headers if k == "Set-Cookie"]
+        assert len(set_cookies) == 2
+        cookie_strs = " ".join(set_cookies)
+        assert COOKIE_ACCESS in cookie_strs
+        assert COOKIE_REFRESH in cookie_strs
+    asyncio.run(run())
+
+
+def test_sign_out_clears_cookies():
+    """POST /sign-out returns 200 with cookies that clear the session."""
+    async def run():
+        auth, _ = await make_auth()
+        req = AuthRequest(method="POST", path="/sign-out", body={})
+        resp = await auth.handle_request(req)
+        assert resp.status == 200
+        assert resp.body.get("success") is True
+        assert isinstance(resp.headers, list)
+        set_cookies = [v for k, v in resp.headers if k == "Set-Cookie"]
+        assert len(set_cookies) == 2
+        for val in set_cookies:
+            assert "Max-Age=0" in val
+        cookie_strs = " ".join(set_cookies)
+        assert COOKIE_ACCESS in cookie_strs
+        assert COOKIE_REFRESH in cookie_strs
     asyncio.run(run())
 
 

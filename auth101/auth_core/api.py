@@ -1,10 +1,78 @@
-"""API helpers: errors, request/response, route creation."""
+"""API helpers: errors, request/response, route creation, cookies."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple, Union
 from .endpoint_registry import Route
+
+# HttpOnly cookie names (no config params)
+COOKIE_ACCESS = "auth101_access"
+COOKIE_REFRESH = "auth101_refresh"
+
+
+def parse_cookie(cookie_header: Optional[str]) -> Dict[str, str]:
+    """Parse Cookie header into a dict of name -> value."""
+    out: Dict[str, str] = {}
+    if not cookie_header or not cookie_header.strip():
+        return out
+    for part in cookie_header.split(";"):
+        part = part.strip()
+        if "=" in part:
+            key, _, val = part.partition("=")
+            out[key.strip()] = val.strip()
+    return out
+
+
+def _set_cookie_value(name: str, value: str, max_age: int) -> str:
+    """Build Set-Cookie header value (HttpOnly, SameSite=Lax, Path=/)."""
+    parts = [f"{name}={value}", "Path=/", "HttpOnly", "SameSite=Lax"]
+    if max_age == 0:
+        parts.append("Max-Age=0")
+    else:
+        parts.append(f"Max-Age={max_age}")
+    return "; ".join(parts)
+
+
+def make_session_cookies(
+    access_token: str,
+    refresh_token: str,
+    access_expires_minutes: int,
+    refresh_expires_minutes: int,
+) -> List[Tuple[str, str, int]]:
+    """Return list of (name, value, max_age_seconds) for access and refresh cookies."""
+    return [
+        (COOKIE_ACCESS, access_token, access_expires_minutes * 60),
+        (COOKIE_REFRESH, refresh_token, refresh_expires_minutes * 60),
+    ]
+
+
+def clear_session_cookies() -> List[Tuple[str, str, int]]:
+    """Return list of (name, value, max_age) to clear access and refresh cookies."""
+    return [
+        (COOKIE_ACCESS, "", 0),
+        (COOKIE_REFRESH, "", 0),
+    ]
+
+
+def cookie_tuples_to_headers(cookie_tuples: List[Tuple[str, str, int]]) -> List[Tuple[str, str]]:
+    """Convert (name, value, max_age) list to [('Set-Cookie', value), ...]."""
+    return [
+        ("Set-Cookie", _set_cookie_value(n, v, max_age))
+        for n, v, max_age in cookie_tuples
+    ]
+
+
+def session_cookie_headers(
+    access_token: str,
+    refresh_token: str,
+    config: Any,
+) -> List[Tuple[str, str]]:
+    """Build Set-Cookie headers for a new session from config TTLs."""
+    access_exp = getattr(config, "access_token_expires_in", 60)
+    refresh_exp = getattr(config, "refresh_token_expires_in", 60 * 24 * 7)
+    tuples = make_session_cookies(access_token, refresh_token, access_exp, refresh_exp)
+    return cookie_tuples_to_headers(tuples)
 
 
 @dataclass
@@ -21,11 +89,11 @@ class AuthRequest:
 
 @dataclass
 class AuthResponse:
-    """Response from handle_request."""
+    """Response from handle_request. headers: dict or list of (name, value) for multiple same-name headers (e.g. Set-Cookie)."""
 
     status: int = 200
     body: Any = None  # dict -> JSON
-    headers: Optional[Dict[str, str]] = None
+    headers: Optional[Union[Dict[str, str], List[Tuple[str, str]]]] = None
 
 
 def _json_safe(obj: Any) -> Any:

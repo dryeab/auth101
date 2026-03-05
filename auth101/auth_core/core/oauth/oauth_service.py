@@ -68,6 +68,9 @@ class OAuthService:
         self._session_service = session_service
         self._db = db
 
+    # Optional OAuth authorize query params (e.g. prompt=select_account) from provider config
+    _EXTRA_AUTHORIZE_PARAMS = ("prompt", "login_hint", "hd")
+
     def get_authorize_url(self, provider_id: str, redirect_uri: str, state: str) -> str:
         preset, creds = self._get_provider(provider_id)
         params = {
@@ -77,6 +80,10 @@ class OAuthService:
             "scope": " ".join(preset.scopes),
             "state": state,
         }
+        for key in self._EXTRA_AUTHORIZE_PARAMS:
+            value = creds.get(key)
+            if value and isinstance(value, str):
+                params[key] = value
         return f"{preset.authorization_url}?{urlencode(params)}"
 
     def _get_provider(self, provider_id: str) -> tuple[SocialProviderPreset, Dict[str, str]]:

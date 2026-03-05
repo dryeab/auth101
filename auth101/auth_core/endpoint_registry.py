@@ -16,6 +16,7 @@ CORE_ENDPOINT_NAMES = frozenset({
     "sign_in_email",
     "get_session",
     "refresh",
+    "sign_out",
 })
 
 # Default method and path for each core endpoint. Overrides keep this path.
@@ -24,10 +25,11 @@ DEFAULT_CORE_PATHS: Dict[str, Tuple[str, str]] = {
     "sign_in_email": ("POST", "/sign-in/email"),
     "get_session": ("GET", "/get-session"),
     "refresh": ("POST", "/refresh"),
+    "sign_out": ("POST", "/sign-out"),
 }
 
 # Stable order for core slots (resolution order for find_route).
-CORE_ORDER = ("sign_up_email", "sign_in_email", "get_session", "refresh")
+CORE_ORDER = ("sign_up_email", "sign_in_email", "get_session", "refresh", "sign_out")
 
 
 class Route:

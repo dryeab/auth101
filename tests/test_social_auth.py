@@ -10,7 +10,7 @@ import pytest
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.auth_core.api import AuthRequest
+from auth101.auth_core.api import AuthRequest, COOKIE_ACCESS, COOKIE_REFRESH
 from auth101.auth_core.config import CoreConfig
 
 
@@ -88,7 +88,7 @@ def test_sign_in_social_missing_provider_returns_400():
 
 
 def test_oauth_callback_exchanges_code_creates_user_and_redirects():
-    """Full OAuth callback: mock token/userinfo, assert user created and 302 with tokens in Location."""
+    """Full OAuth callback: mock token/userinfo, assert user created, 302 with cookies (no tokens in URL)."""
 
     async def run():
         auth, adapter = await make_auth_with_social()
@@ -128,12 +128,21 @@ def test_oauth_callback_exchanges_code_creates_user_and_redirects():
             resp2 = await auth.handle_request(req2)
 
         assert resp2.status == 302
-        assert "Location" in resp2.headers
-        location = resp2.headers["Location"]
-        assert "access_token=" in location
-        assert "refresh_token=" in location
-        assert "expires_in=" in location
-        assert "http://localhost:3000/oauth/callback" in location
+        assert isinstance(resp2.headers, list)
+        header_names = [h[0] for h in resp2.headers]
+        assert "Location" in header_names
+        location = next(v for k, v in resp2.headers if k == "Location")
+        assert location == "http://localhost:3000/oauth/callback" or location == "http://localhost:3000/oauth/callback/"
+        assert "access_token=" not in location
+        assert "refresh_token=" not in location
+        assert "expires_in=" not in location
+
+        # Tokens are set via Set-Cookie headers (service sets its own cookies)
+        set_cookies = [v for k, v in resp2.headers if k == "Set-Cookie"]
+        assert len(set_cookies) == 2
+        cookie_strs = " ".join(set_cookies)
+        assert COOKIE_ACCESS in cookie_strs
+        assert COOKIE_REFRESH in cookie_strs
 
         # 3) User was created
         users = await adapter.users.get_by_email("oauth-user@example.com")

@@ -1,7 +1,20 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, TYPE_CHECKING
-from ...api import create_route, _json_safe, APIError
+from ...api import (
+    create_route,
+    _json_safe,
+    APIError,
+    AuthResponse,
+    parse_cookie,
+    COOKIE_ACCESS,
+    COOKIE_REFRESH,
+    clear_session_cookies,
+    cookie_tuples_to_headers,
+    session_cookie_headers,
+)
+
+from ...service.user_service import UserAlreadyHasCredentialError
 
 if TYPE_CHECKING:
     from ...domain import User
@@ -61,28 +74,29 @@ class CredentialAuth:
         access_expires_in_minutes: Optional[int] = None,
         refresh_expires_in_minutes: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Register a new user and create an initial session.
+        """Register a new user or link credential to existing user, then create session.
 
-        Returns a dict with:
+        Get-or-create: if no user exists, creates user and credential. If user exists
+        but has no credential (e.g. signed up with Google), links the credential.
+        Returns the same dict in both cases.
 
-        - ``user``: the created ``User`` entity
-        - ``session``: the stored ``Session`` entity
-        - ``access_token``: short-lived JWT for API calls
-        - ``refresh_token``: long-lived JWT tied to the session row
-        - ``expires_in``: access-token TTL in minutes
-
-        ``UserService.create_user`` will raise ``ValueError`` if the user already exists;
-        callers can catch and map that to an HTTP error or response object.
+        Raises:
+            UserAlreadyHasCredentialError: if a user with this email already has a
+                credential account (caller should use sign-in).
         """
-        user = await self._user_service.create_user(
-            email=email,
-            password=password,
-            name=name,
-            image=image,
-            email_verified=email_verified,
-            is_active=is_active,
-            extra=extra,
-        )
+        user = await self._user_service.get_user_by_email(email)
+        if user is None:
+            user = await self._user_service.create_user(
+                email=email,
+                password=password,
+                name=name,
+                image=image,
+                email_verified=email_verified,
+                is_active=is_active,
+                extra=extra,
+            )
+        else:
+            user = await self._user_service.add_credential_for_existing_user(email, password)
         session_data = await self._session_service.create_session(
             user,
             ip_address=ip_address,
@@ -131,7 +145,7 @@ class CredentialAuth:
 def register_core_endpoints(auth: "Auth101") -> None:
     """Register built-in credential endpoints."""
 
-    async def sign_up_email_handler(ctx: HookContext) -> Dict[str, Any]:
+    async def sign_up_email_handler(ctx: HookContext):
         body = ctx.body or {}
         email = (body.get("email") or "").strip()
         password = body.get("password") or ""
@@ -145,12 +159,15 @@ def register_core_endpoints(auth: "Auth101") -> None:
                 name=name,
                 image=(body.get("image") or "").strip(),
             )
-        except ValueError as e:
+        except UserAlreadyHasCredentialError as e:
             raise APIError.bad_request(str(e))
-        ctx.context["new_session"] = result
-        return _json_safe(result)
+        return AuthResponse(
+            status=200,
+            body=_json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
+            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth._config),
+        )
 
-    async def sign_in_email_handler(ctx: HookContext) -> Dict[str, Any]:
+    async def sign_in_email_handler(ctx: HookContext):
         body = ctx.body or {}
         email = (body.get("email") or "").strip()
         password = body.get("password") or ""
@@ -159,33 +176,59 @@ def register_core_endpoints(auth: "Auth101") -> None:
         result = await auth.credential_auth.sign_in(email=email, password=password)
         if result is None:
             raise APIError.unauthorized("Invalid credentials")
-        ctx.context["new_session"] = result
-        return _json_safe(result)
+        return AuthResponse(
+            status=200,
+            body=_json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
+            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth._config),
+        )
 
     async def get_session_handler(ctx: HookContext) -> Dict[str, Any]:
         token = None
         if ctx.headers:
-            auth_header = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
-            if auth_header and auth_header.startswith("Bearer "):
-                token = auth_header[7:].strip()
+            cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))
+            token = cookies.get(COOKIE_ACCESS)
+            if not token:
+                auth_header = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
+                if auth_header and auth_header.startswith("Bearer "):
+                    token = auth_header[7:].strip()
         if not token:
-            raise APIError.unauthorized("Missing or invalid Authorization header")
+            raise APIError.unauthorized("Missing or invalid Authorization header or cookie")
         user = await auth.credential_auth._session_service.get_user_for_access_token(token)
         if user is None:
             raise APIError.unauthorized("Invalid or expired token")
         return _json_safe({"user": user})
 
-    async def refresh_handler(ctx: HookContext) -> Dict[str, Any]:
-        body = ctx.body or {}
-        refresh_token = body.get("refresh_token") or ""
+    async def refresh_handler(ctx: HookContext):
+        refresh_token = None
+        if ctx.headers:
+            cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))
+            refresh_token = cookies.get(COOKIE_REFRESH)
+        if not refresh_token and ctx.body:
+            refresh_token = (ctx.body or {}).get("refresh_token") or ""
         if not refresh_token:
-            raise APIError.bad_request("refresh_token required")
+            raise APIError.bad_request("refresh_token required (cookie or body)")
         result = await auth.credential_auth._session_service.refresh_session(refresh_token)
         if result is None:
             raise APIError.unauthorized("Invalid or expired refresh token")
-        return _json_safe(result)
+        user = await auth.credential_auth._user_service.get_user_by_id(result["session"].user_id)
+        if user is None:
+            raise APIError.unauthorized("User not found")
+        return AuthResponse(
+            status=200,
+            body=_json_safe({"user": user, "expires_in": result["expires_in"]}),
+            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth._config),
+        )
+
+    async def sign_out_handler(ctx: HookContext) -> AuthResponse:
+        """Clear session cookies via Set-Cookie headers."""
+        return AuthResponse(
+            status=200,
+            body={"success": True},
+            headers=cookie_tuples_to_headers(clear_session_cookies()),
+        )
 
     auth.endpoint_registry.register_core("sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler))
     auth.endpoint_registry.register_core("sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler))
     auth.endpoint_registry.register_core("get_session", create_route("/session", "GET", get_session_handler))
     auth.endpoint_registry.register_core("refresh", create_route("/refresh", "POST", refresh_handler))
+    auth.endpoint_registry.register_core("sign_out", create_route("/sign-out", "POST", sign_out_handler))
