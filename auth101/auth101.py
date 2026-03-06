@@ -13,7 +13,7 @@ from .auth_core.hooks.hook_manager import HookManager
 from .auth_core.hooks.context import HookContext
 from .auth_core.endpoint_registry import EndpointRegistry
 from .auth_core.plugins.base import Auth101Plugin
-from .auth_core.plugins.plugin_loader import PluginManager
+from .auth_core.plugins.plugin_manager import PluginManager
 from .auth_core.plugins.plugin_namespace import (
     PluginNamespaceContainer,
     plugin_id_to_attr,
