@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev        = ["pytest"]
+dev        = ["pytest", "pytest-asyncio"]
 sqlalchemy = ["sqlalchemy"]
 fastapi    = ["fastapi", "pydantic"]
 flask      = ["flask"]
@@ -23,3 +23,6 @@ all        = ["sqlalchemy", "fastapi", "pydantic", "flask", "django"]
 
 [project.scripts]
 auth101 = "auth101.cli:run_cli"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

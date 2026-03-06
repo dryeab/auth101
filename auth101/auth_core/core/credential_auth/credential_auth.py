@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 from ...api import (
     create_route,
-    _json_safe,
+    json_safe,
     APIError,
     AuthResponse,
     parse_cookie,
@@ -68,12 +68,12 @@ class CredentialAuth:
         image: str = "",
         email_verified: bool = False,
         is_active: bool = True,
-        extra: Optional[Dict[str, Any]] = None,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        access_expires_in_minutes: Optional[int] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        extra: dict[str, Any] | None = None,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+        access_expires_in_minutes: int | None = None,
+        refresh_expires_in_minutes: int | None = None,
+    ) -> dict[str, Any]:
         """Register a new user or link credential to existing user, then create session.
 
         Get-or-create: if no user exists, creates user and credential. If user exists
@@ -111,11 +111,11 @@ class CredentialAuth:
         email: str,
         password: str,
         *,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        access_expires_in_minutes: Optional[int] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-    ) -> Optional[Dict[str, Any]]:
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+        access_expires_in_minutes: int | None = None,
+        refresh_expires_in_minutes: int | None = None,
+    ) -> dict[str, Any] | None:
         """Authenticate a user with email + password and create a session.
 
         Returns the same shape as ``sign_up`` on success, or ``None`` if the
@@ -163,8 +163,8 @@ def register_core_endpoints(auth: "Auth101") -> None:
             raise APIError.bad_request(str(e))
         return AuthResponse(
             status=200,
-            body=_json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth._config),
+            body=json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
+            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth.config),
         )
 
     async def sign_in_email_handler(ctx: HookContext):
@@ -178,11 +178,11 @@ def register_core_endpoints(auth: "Auth101") -> None:
             raise APIError.unauthorized("Invalid credentials")
         return AuthResponse(
             status=200,
-            body=_json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth._config),
+            body=json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
+            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth.config),
         )
 
-    async def get_session_handler(ctx: HookContext) -> Dict[str, Any]:
+    async def get_session_handler(ctx: HookContext) -> dict[str, Any]:
         token = None
         if ctx.headers:
             cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))
@@ -196,7 +196,7 @@ def register_core_endpoints(auth: "Auth101") -> None:
         user = await auth.credential_auth._session_service.get_user_for_access_token(token)
         if user is None:
             raise APIError.unauthorized("Invalid or expired token")
-        return _json_safe({"user": user})
+        return json_safe({"user": user})
 
     async def refresh_handler(ctx: HookContext):
         refresh_token = None
@@ -215,8 +215,8 @@ def register_core_endpoints(auth: "Auth101") -> None:
             raise APIError.unauthorized("User not found")
         return AuthResponse(
             status=200,
-            body=_json_safe({"user": user, "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth._config),
+            body=json_safe({"user": user, "expires_in": result["expires_in"]}),
+            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth.config),
         )
 
     async def sign_out_handler(ctx: HookContext) -> AuthResponse:

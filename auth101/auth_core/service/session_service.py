@@ -6,27 +6,13 @@ Handles:
 - validating sessions
 - revoking sessions
 - rotating sessions (refresh)
-
-Public API (Python style):
-
-- create_session()
-- get_session()
-- delete_session()
-- refresh_session()
-
-JS-style aliases are provided for symmetry with docs:
-
-- createSession()
-- getSession()
-- deleteSession()
-- refreshSession()
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from ...adapters.db.base import AuthDatabaseAdapter
 from ..domain import Session, User
@@ -69,16 +55,16 @@ class SessionService:
     # ------------------------------------------------------------------
 
     def _now(self) -> datetime:
-        return datetime.utcnow()
+        return datetime.now(timezone.utc)
 
     async def _create_session_row(
         self,
         user_id: str,
         *,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-        token: Optional[str] = None,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+        refresh_expires_in_minutes: int | None = None,
+        token: str | None = None,
     ) -> Session:
         """Persist a session row and return the `Session` domain object.
 
@@ -91,7 +77,7 @@ class SessionService:
 
         jti = token or str(uuid.uuid4())
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "id": jti,
             "token": jti,
             "expires_at": expires_at,
@@ -109,9 +95,9 @@ class SessionService:
         user: User,
         session: Session,
         *,
-        access_expires_in_minutes: Optional[int] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        access_expires_in_minutes: int | None = None,
+        refresh_expires_in_minutes: int | None = None,
+    ) -> dict[str, Any]:
         """Issue access + refresh tokens for a session."""
         access_ttl = access_expires_in_minutes or self._access_ttl
         refresh_ttl = refresh_expires_in_minutes or self._refresh_ttl
@@ -146,11 +132,11 @@ class SessionService:
         self,
         user: User,
         *,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        access_expires_in_minutes: Optional[int] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+        access_expires_in_minutes: int | None = None,
+        refresh_expires_in_minutes: int | None = None,
+    ) -> dict[str, Any]:
         """Create a new session row and issue access + refresh tokens.
 
         Returns a dict with:
@@ -174,7 +160,7 @@ class SessionService:
         )
         return {"session": session, **tokens}
 
-    async def get_session(self, session_id: str) -> Optional[Session]:
+    async def get_session(self, session_id: str) -> Session | None:
         """Return a session by its id (or None)."""
         return await self._db.sessions.get(session_id)
 
@@ -186,8 +172,8 @@ class SessionService:
         """Delete all sessions for a given user."""
         await self._db.sessions.delete_user_sessions(user_id)
 
-    async def sign_out(self, access_token: str) -> bool:
-        """Validate an access token (no DB changes).
+    async def validate_access_token(self, access_token: str) -> bool:
+        """Validate an access token without touching the database.
 
         Returns ``True`` if the token is valid and not expired, otherwise ``False``.
         """
@@ -196,7 +182,7 @@ class SessionService:
         )
         return payload is not None
 
-    async def get_user_for_access_token(self, access_token: str) -> Optional[User]:
+    async def get_user_for_access_token(self, access_token: str) -> User | None:
         """Return the `User` for a valid access token, or None."""
         payload = verify_access_token(
             access_token, self._secret_key, algorithm=self._algorithm
@@ -212,11 +198,11 @@ class SessionService:
         self,
         refresh_token: str,
         *,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        access_expires_in_minutes: Optional[int] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-    ) -> Optional[Dict[str, Any]]:
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+        access_expires_in_minutes: int | None = None,
+        refresh_expires_in_minutes: int | None = None,
+    ) -> dict[str, Any] | None:
         """Rotate a session using a refresh token.
 
         Validates the refresh token, checks that the corresponding session row
@@ -243,7 +229,11 @@ class SessionService:
             return None
 
         now = self._now()
-        if session.expires_at < now:
+        session_expires = session.expires_at
+        # DB may return a naive datetime; treat it as UTC for comparison.
+        if session_expires.tzinfo is None:
+            session_expires = session_expires.replace(tzinfo=timezone.utc)
+        if session_expires < now:
             # Clean up expired session and treat as not found.
             await self._db.sessions.delete(jti)
             return None
@@ -254,7 +244,7 @@ class SessionService:
 
         user = await self._db.users.get_by_id(user_id)
         if user is None:
-            # Optional: revoke orphaned session.
+            # Revoke orphaned session.
             await self._db.sessions.delete(jti)
             return None
 
@@ -286,69 +276,3 @@ class SessionService:
         # Best-effort delete; we don't treat "already deleted" as an error.
         await self._db.sessions.delete(jti)
         return True
-
-    # ------------------------------------------------------------------
-    # JS-style naming aliases (for symmetry with docs / other SDKs)
-    # ------------------------------------------------------------------
-
-    async def createSession(
-        self,
-        user: User,
-        *,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        access_expires_in_minutes: Optional[int] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-    ) -> Dict[str, Any]:
-        return await self.create_session(
-            user,
-            ip_address=ip_address,
-            user_agent=user_agent,
-            access_expires_in_minutes=access_expires_in_minutes,
-            refresh_expires_in_minutes=refresh_expires_in_minutes,
-        )
-
-    async def getSession(self, session_id: str) -> Optional[Session]:
-        return await self.get_session(session_id)
-
-    async def deleteSession(self, session_id: str) -> None:
-        await self.delete_session(session_id)
-
-    async def refreshSession(
-        self,
-        refresh_token: str,
-        *,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        access_expires_in_minutes: Optional[int] = None,
-        refresh_expires_in_minutes: Optional[int] = None,
-    ) -> Optional[Dict[str, Any]]:
-        return await self.refresh_session(
-            refresh_token,
-            ip_address=ip_address,
-            user_agent=user_agent,
-            access_expires_in_minutes=access_expires_in_minutes,
-            refresh_expires_in_minutes=refresh_expires_in_minutes,
-        )
-
-# Handles:
-
-#     creating sessions
-
-#     validating sessions
-
-#     revoking sessions
-
-#     rotating sessions
-
-
-
-
-# SessionService
-#  ├── createSession()
-#  ├── getSession()
-#  ├── deleteSession()
-#  └── refreshSession()
- 
-# table
-#     sessions

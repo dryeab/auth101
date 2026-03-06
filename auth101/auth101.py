@@ -6,7 +6,7 @@ Single config, request-scoped hooks, formal plugins, credential methods on the i
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 from .auth_core.config import CoreConfig, create_credential_auth
 from .auth_core.hooks.hook_manager import HookManager
@@ -22,11 +22,9 @@ from .auth_core.api import (
     AuthRequest,
     AuthResponse,
     APIError,
-    _json_safe,
+    json_safe,
 )
-from .auth_core.plugins.plugin_loader import load_plugins
-from .auth_core.plugins.schema import normalize_plugin_schema, PluginSchemaManager
-from .auth_core.api import create_route
+from .auth_core.plugins.schema import PluginSchemaManager
 from .auth_core.core.credential_auth.credential_auth import register_core_endpoints
 from .auth_core.core.oauth.social_auth import register_social_endpoints
 
@@ -35,13 +33,11 @@ class Auth101:
     """Main Auth101 facade: one config, plugins, request hooks, credential API."""
 
     def __init__(self, config: CoreConfig) -> None:
-        
-        self._config = config
+        self.config = config
         self.schema_manager = PluginSchemaManager()
         self.hook_manager = HookManager()
         self.endpoint_registry = EndpointRegistry()
         self.plugin_manager = PluginManager()
-        
 
         self.credential_auth = create_credential_auth(config)
 
@@ -55,20 +51,14 @@ class Auth101:
         # Core endpoints first (defaults), then plugins can override by name or add custom
         register_core_endpoints(self)
         register_social_endpoints(self)
-        load_plugins(self, config.plugins)
+        self.plugin_manager.load(self, config.plugins)
 
         # Apply plugin schemas so adapters can create typed tables (if adapter has plugins)
         if self.schema_manager.schemas and hasattr(config.database, "plugins") and config.database.plugins:
             config.database.plugins.apply_plugin_schemas(self.schema_manager.schemas)
 
         # Server-side plugin API: auth.plugins.<plugin_attr>.<endpoint_name>(body=..., ...)
-        plugin_map = {}
-        for plugin in self.plugin_manager.plugins:
-            if isinstance(plugin, Auth101Plugin):
-                attr_name = plugin_id_to_attr(plugin.id)
-                if attr_name not in plugin_map:
-                    plugin_map[attr_name] = plugin
-        self.plugins = PluginNamespaceContainer(self, plugin_map)
+        self.plugins = self._build_plugin_namespace()
 
     def fastapi_router(self) -> Any:
         """Return a FastAPI APIRouter for this Auth101 instance. Mount with include_router(..., prefix='/auth', tags=['auth'])."""
@@ -85,10 +75,53 @@ class Auth101:
         from .integrations.django import django_urlpatterns as _django_urlpatterns
         return _django_urlpatterns(self)
 
+    def _build_plugin_namespace(self) -> PluginNamespaceContainer:
+        """Build the server-side plugin namespace.
+
+        Maps plugin IDs to attributes on ``auth.plugins``, e.g.
+        plugin ``"email-verification"`` is available as
+        ``auth.plugins.email_verification``.
+        """
+        plugin_map: dict[str, Auth101Plugin] = {}
+        for plugin in self.plugin_manager.plugins:
+            if isinstance(plugin, Auth101Plugin):
+                attr_name = plugin_id_to_attr(plugin.id)
+                if attr_name not in plugin_map:
+                    plugin_map[attr_name] = plugin
+        return PluginNamespaceContainer(self, plugin_map)
+
     async def handle_request(self, request: AuthRequest) -> AuthResponse:
         """Run the request pipeline: before hooks -> route handler -> after hooks."""
-        path = request.path if request.path.startswith("/") else "/" + request.path.strip("/")
-        ctx = HookContext(
+        path = self._normalize_path(request)
+        ctx = self._create_hook_context(request, path)
+
+        try:
+            await self.hook_manager.run_before_request(ctx)
+        except APIError as e:
+            return self._error_response(e)
+
+        route = self._find_route(request, path)
+        if route is None:
+            return self._not_found_response()
+
+        try:
+            result = await route.handler(ctx)
+        except APIError as e:
+            return self._error_response(e)
+
+        ctx.context["returned"] = result
+        await self.hook_manager.run_after_request(ctx)
+
+        return self._wrap_result(result)
+
+    def _normalize_path(self, request: AuthRequest) -> str:
+        """Normalize request path to always start with '/'."""
+        raw_path = request.path or "/"
+        return raw_path if raw_path.startswith("/") else "/" + raw_path.strip("/")
+
+    def _create_hook_context(self, request: AuthRequest, path: str) -> HookContext:
+        """Create a HookContext for the given request and normalized path."""
+        return HookContext(
             path=path,
             method=request.method.upper(),
             body=request.body,
@@ -98,24 +131,28 @@ class Auth101:
             auth=self,
         )
 
-        try:
-            await self.hook_manager.run_before_request(ctx)
-        except APIError as e:
-            return AuthResponse(status=e.status, body={"code": e.code, "message": e.message})
+    def _find_route(self, request: AuthRequest, path: str) -> Any:
+        """Look up the route for the given request method and path."""
+        return self.endpoint_registry.find_route(request.method, path)
 
-        found = self.endpoint_registry.find_route(request.method, path)
-        if not found:
-            return AuthResponse(status=404, body={"code": "NOT_FOUND", "message": "Not found"})
+    def _error_response(self, error: APIError) -> AuthResponse:
+        """Convert an APIError into a standardized AuthResponse."""
+        return AuthResponse(
+            status=error.status,
+            body={"code": error.code, "message": error.message},
+        )
 
-        route = found
-        try:
-            result = await route.handler(ctx)
-        except APIError as e:
-            return AuthResponse(status=e.status, body={"code": e.code, "message": e.message})
+    def _not_found_response(self) -> AuthResponse:
+        """Return a standardized 404 AuthResponse."""
+        return AuthResponse(
+            status=404,
+            body={"code": "NOT_FOUND", "message": "Not found"},
+        )
 
-        ctx.context["returned"] = result
-        await self.hook_manager.run_after_request(ctx)
-
+    def _wrap_result(self, result: Any) -> AuthResponse:
+        """Wrap a route result into an AuthResponse if needed."""
         if isinstance(result, AuthResponse):
             return result
-        return AuthResponse(status=200, body=result if isinstance(result, dict) else _json_safe(result))
+
+        body = result if isinstance(result, dict) else json_safe(result)
+        return AuthResponse(status=200, body=body)

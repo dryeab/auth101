@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Dict, Optional
+from datetime import datetime, timezone
+from typing import Any
 
 from ...adapters.db.base import AuthDatabaseAdapter
 from ..domain import Account, User
@@ -48,7 +48,7 @@ class UserService:
 
     async def _get_credential_account_for_user(
         self, user_id: str
-    ) -> Optional[Account]:
+    ) -> Account | None:
         accounts = await self._db.accounts.get_user_accounts(user_id)
         for account in accounts:
             if account.provider_id == self._credential_provider_id:
@@ -62,9 +62,9 @@ class UserService:
         email: str,
         password: str,
     ) -> Account:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         password_hash = self._hash_password(password)
-        account_data: Dict[str, Any] = {
+        account_data: dict[str, Any] = {
             "account_id": email,
             "provider_id": self._credential_provider_id,
             "user_id": user.id,
@@ -82,12 +82,12 @@ class UserService:
         self,
         *,
         email: str,
-        password: Optional[str] = None,
+        password: str | None = None,
         name: str = "",
         image: str = "",
         email_verified: bool = False,
         is_active: bool = True,
-        extra: Optional[Dict[str, Any]] = None,
+        extra: dict[str, Any] | None = None,
     ) -> User:
         """Create a user and (optionally) link a credential account."""
         normalised_email = self._normalise_email(email)
@@ -97,8 +97,8 @@ class UserService:
         if existing is not None:
             raise ValueError("user with this email already exists")
 
-        now = datetime.utcnow()
-        user_payload: Dict[str, Any] = {
+        now = datetime.now(timezone.utc)
+        user_payload: dict[str, Any] = {
             "email": normalised_email,
             "name": name or "",
             "image": image or "",
@@ -138,19 +138,19 @@ class UserService:
         await self._link_credential_account(user, email=normalised_email, password=password)
         return user
 
-    async def get_user_by_email(self, email: str) -> Optional[User]:
+    async def get_user_by_email(self, email: str) -> User | None:
         """Return user by email, or None."""
         normalised_email = self._normalise_email(email)
         return await self._db.users.get_by_email(normalised_email)
 
-    async def get_user_by_id(self, user_id: str) -> Optional[User]:
+    async def get_user_by_id(self, user_id: str) -> User | None:
         """Return user by id, or None."""
         return await self._db.users.get_by_id(user_id)
 
     async def update_user(
         self,
         user_id: str,
-        data: Dict[str, Any],
+        data: dict[str, Any],
     ) -> User:
         """Update user fields (not password) and return the updated user.
 
@@ -167,7 +167,7 @@ class UserService:
             "is_active",
         }
 
-        update_data: Dict[str, Any] = {}
+        update_data: dict[str, Any] = {}
         for key, value in data.items():
             if key in allowed_fields:
                 if key == "email" and isinstance(value, str):
@@ -184,7 +184,7 @@ class UserService:
 
         return await self._db.users.update(user_id, update_data)
 
-    async def verify_password(self, email: str, password: str) -> Optional[User]:
+    async def verify_password(self, email: str, password: str) -> User | None:
         """Verify a credential password for the given email.
 
         Returns:
@@ -208,40 +208,3 @@ class UserService:
             return None
 
         return user
-
-    # ------------------------------------------------------------------
-    # JS-style naming aliases (for symmetry with docs / other SDKs)
-    # ------------------------------------------------------------------
-
-    async def createUser(
-        self,
-        *,
-        email: str,
-        password: Optional[str] = None,
-        name: str = "",
-        image: str = "",
-        email_verified: bool = False,
-        is_active: bool = True,
-        extra: Optional[Dict[str, Any]] = None,
-    ) -> User:
-        return await self.create_user(
-            email=email,
-            password=password,
-            name=name,
-            image=image,
-            email_verified=email_verified,
-            is_active=is_active,
-            extra=extra,
-        )
-
-    async def getUserByEmail(self, email: str) -> Optional[User]:
-        return await self.get_user_by_email(email)
-
-    async def getUserById(self, user_id: str) -> Optional[User]:
-        return await self.get_user_by_id(user_id)
-
-    async def updateUser(self, user_id: str, data: Dict[str, Any]) -> User:
-        return await self.update_user(user_id, data)
-
-    async def verifyPassword(self, email: str, password: str) -> Optional[User]:
-        return await self.verify_password(email, password)

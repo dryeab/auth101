@@ -2,9 +2,11 @@
 
 Provides access and refresh token types for session-based auth.
 """
+from __future__ import annotations
+
 import jwt
-from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any
 
 TOKEN_TYPE_ACCESS = "access"
 TOKEN_TYPE_REFRESH = "refresh"
@@ -15,8 +17,8 @@ def create_token(
     secret_key: str,
     algorithm: str = "HS256",
     expires_in_minutes: int = 60,
-    token_type: Optional[str] = None,
-    jti: Optional[str] = None,
+    token_type: str | None = None,
+    jti: str | None = None,
     **extra_claims: Any,
 ) -> str:
     """Create a JWT token for a user.
@@ -33,10 +35,10 @@ def create_token(
     Returns:
         Encoded JWT token string
     """
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     expiration = now + timedelta(minutes=expires_in_minutes)
 
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "sub": user_id,
         "iat": now,
         "exp": expiration,
@@ -47,8 +49,7 @@ def create_token(
     if jti is not None:
         payload["jti"] = jti
 
-    token = jwt.encode(payload, secret_key, algorithm=algorithm)
-    return token
+    return jwt.encode(payload, secret_key, algorithm=algorithm)
 
 
 def create_access_token(
@@ -97,7 +98,7 @@ def verify_token(
     token: str,
     secret_key: str,
     algorithm: str = "HS256",
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Verify and decode a JWT token.
 
     Args:
@@ -109,8 +110,7 @@ def verify_token(
         Decoded token payload if valid, None if invalid or expired
     """
     try:
-        payload = jwt.decode(token, secret_key, algorithms=[algorithm])
-        return payload
+        return jwt.decode(token, secret_key, algorithms=[algorithm])
     except jwt.ExpiredSignatureError:
         return None
     except jwt.InvalidTokenError:
@@ -121,7 +121,7 @@ def verify_access_token(
     token: str,
     secret_key: str,
     algorithm: str = "HS256",
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Verify token and require type access (or legacy token with no type)."""
     payload = verify_token(token, secret_key, algorithm)
     if not payload:
@@ -136,7 +136,7 @@ def verify_refresh_token(
     token: str,
     secret_key: str,
     algorithm: str = "HS256",
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Verify token and require type refresh."""
     payload = verify_token(token, secret_key, algorithm)
     if not payload:
@@ -150,7 +150,7 @@ def get_user_id_from_token(
     token: str,
     secret_key: str,
     algorithm: str = "HS256",
-) -> Optional[str]:
+) -> str | None:
     """Extract user_id from a valid JWT token."""
     payload = verify_token(token, secret_key, algorithm)
     if payload:

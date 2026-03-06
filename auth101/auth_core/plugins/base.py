@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-from abc import ABC
-from typing import Any, Dict, List
+from typing import Any, TYPE_CHECKING
 
-from ..api import Route
+if TYPE_CHECKING:
+    from ..endpoint_registry import Route
 
 
-class Auth101Plugin(ABC):
-    """Abstract base class for Auth101 plugins.
+class Auth101Plugin:
+    """Base class for Auth101 plugins.
+
+    Instantiate directly to create a plugin:
+
+        plugin = Auth101Plugin(
+            id="my-plugin",
+            endpoints={"hello": create_route("/my-plugin/hello", "GET", handler)},
+        )
 
     endpoints: name -> Route. Use a key in CORE_ENDPOINT_NAMES (e.g. sign_in_email)
     to override the core handler; other keys add new routes.
@@ -22,10 +29,10 @@ class Auth101Plugin(ABC):
     def __init__(
         self,
         id: str,
-        endpoints: Dict[str, Route] | None = None,
-        hooks: Dict[str, List[Any]] | None = None,
-        schema: Dict[str, Any] | None = None,
-    ):
+        endpoints: dict[str, "Route"] | None = None,
+        hooks: dict[str, list[Any]] | None = None,
+        schema: dict[str, Any] | None = None,
+    ) -> None:
         self.id = id
         self.endpoints = endpoints or {}
         self.hooks = hooks or {}

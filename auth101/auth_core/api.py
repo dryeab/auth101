@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Awaitable, Callable
 from .endpoint_registry import Route
 
 # HttpOnly cookie names (no config params)
@@ -11,9 +11,9 @@ COOKIE_ACCESS = "auth101_access"
 COOKIE_REFRESH = "auth101_refresh"
 
 
-def parse_cookie(cookie_header: Optional[str]) -> Dict[str, str]:
+def parse_cookie(cookie_header: str | None) -> dict[str, str]:
     """Parse Cookie header into a dict of name -> value."""
-    out: Dict[str, str] = {}
+    out: dict[str, str] = {}
     if not cookie_header or not cookie_header.strip():
         return out
     for part in cookie_header.split(";"):
@@ -39,7 +39,7 @@ def make_session_cookies(
     refresh_token: str,
     access_expires_minutes: int,
     refresh_expires_minutes: int,
-) -> List[Tuple[str, str, int]]:
+) -> list[tuple[str, str, int]]:
     """Return list of (name, value, max_age_seconds) for access and refresh cookies."""
     return [
         (COOKIE_ACCESS, access_token, access_expires_minutes * 60),
@@ -47,7 +47,7 @@ def make_session_cookies(
     ]
 
 
-def clear_session_cookies() -> List[Tuple[str, str, int]]:
+def clear_session_cookies() -> list[tuple[str, str, int]]:
     """Return list of (name, value, max_age) to clear access and refresh cookies."""
     return [
         (COOKIE_ACCESS, "", 0),
@@ -55,7 +55,9 @@ def clear_session_cookies() -> List[Tuple[str, str, int]]:
     ]
 
 
-def cookie_tuples_to_headers(cookie_tuples: List[Tuple[str, str, int]]) -> List[Tuple[str, str]]:
+def cookie_tuples_to_headers(
+    cookie_tuples: list[tuple[str, str, int]],
+) -> list[tuple[str, str]]:
     """Convert (name, value, max_age) list to [('Set-Cookie', value), ...]."""
     return [
         ("Set-Cookie", _set_cookie_value(n, v, max_age))
@@ -67,7 +69,7 @@ def session_cookie_headers(
     access_token: str,
     refresh_token: str,
     config: Any,
-) -> List[Tuple[str, str]]:
+) -> list[tuple[str, str]]:
     """Build Set-Cookie headers for a new session from config TTLs."""
     access_exp = getattr(config, "access_token_expires_in", 60)
     refresh_exp = getattr(config, "refresh_token_expires_in", 60 * 24 * 7)
@@ -81,41 +83,45 @@ class AuthRequest:
 
     method: str
     path: str
-    body: Optional[Dict[str, Any]] = None
-    headers: Optional[Dict[str, str]] = None
-    query: Optional[Dict[str, str]] = None
+    body: dict[str, Any] | None = None
+    headers: dict[str, str] | None = None
+    query: dict[str, str] | None = None
     raw: Any = None  # Original framework request (e.g. FastAPI Request)
 
 
 @dataclass
 class AuthResponse:
-    """Response from handle_request. headers: dict or list of (name, value) for multiple same-name headers (e.g. Set-Cookie)."""
+    """Response from handle_request.
+
+    headers: dict or list of (name, value) for multiple same-name headers
+    (e.g. Set-Cookie).
+    """
 
     status: int = 200
     body: Any = None  # dict -> JSON
-    headers: Optional[Union[Dict[str, str], List[Tuple[str, str]]]] = None
+    headers: dict[str, str] | list[tuple[str, str]] | None = None
 
 
-def _json_safe(obj: Any) -> Any:
+def json_safe(obj: Any) -> Any:
     """Convert dataclasses and datetime to JSON-serializable form."""
     from dataclasses import is_dataclass, asdict
     from datetime import datetime, date
 
     if is_dataclass(obj) and not isinstance(obj, type):
-        return {k: _json_safe(v) for k, v in asdict(obj).items()}
+        return {k: json_safe(v) for k, v in asdict(obj).items()}
     if isinstance(obj, (datetime, date)):
         return obj.isoformat()
     if isinstance(obj, dict):
-        return {k: _json_safe(v) for k, v in obj.items()}
+        return {k: json_safe(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple)):
-        return [_json_safe(v) for v in obj]
+        return [json_safe(v) for v in obj]
     return obj
 
 
 class APIError(Exception):
     """HTTP API error for auth endpoints."""
 
-    def __init__(self, code: str, message: str = "", status: int = 400):
+    def __init__(self, code: str, message: str = "", status: int = 400) -> None:
         self.code = code
         self.message = message
         self.status = status
@@ -136,7 +142,6 @@ class APIError(Exception):
     @staticmethod
     def not_found(message: str = "Not found") -> "APIError":
         return APIError("NOT_FOUND", message, 404)
-
 
 
 def create_route(

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
+
+if TYPE_CHECKING:
+    from auth101.auth101 import Auth101
 
 
 @dataclass
@@ -16,15 +19,15 @@ class HookContext:
 
     path: str
     method: str
-    body: Optional[Dict[str, Any]] = None
-    headers: Optional[Dict[str, str]] = None
-    query: Optional[Dict[str, str]] = None
+    body: dict[str, Any] | None = None
+    headers: dict[str, str] | None = None
+    query: dict[str, str] | None = None
     request: Any = None
-    auth: Any = None
+    auth: "Auth101 | None" = None
     # Auth-specific context (set by pipeline: session, new_session, returned, etc.)
-    context: Dict[str, Any] = field(default_factory=dict)
+    context: dict[str, Any] = field(default_factory=dict)
 
-    def get_header(self, name: str) -> Optional[str]:
+    def get_header(self, name: str) -> str | None:
         if not self.headers:
             return None
         return self.headers.get(name) or self.headers.get(name.lower())

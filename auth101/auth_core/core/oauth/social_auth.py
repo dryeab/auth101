@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 
-from ...api import APIError, AuthResponse, create_route, _json_safe, session_cookie_headers
+from ...api import APIError, AuthResponse, create_route, json_safe, session_cookie_headers
 from .oauth_state import consume_state, set_state
 from .oauth_service import OAuthService
 
@@ -15,7 +15,7 @@ if False:
 
 def register_social_endpoints(auth: "Auth101") -> None:
     """Register /sign-in/social and /oauth/callback/<provider> when config.social_providers is set."""
-    config = auth._config
+    config = auth.config
     social = getattr(config, "social_providers", None) or {}
     if not social:
         return
@@ -43,7 +43,7 @@ def register_social_endpoints(auth: "Auth101") -> None:
         state = secrets.token_urlsafe(32)
         set_state(state)
         url = oauth_service.get_authorize_url(provider, server_redirect_uri, state)
-        return _json_safe({"url": url, "state": state, "frontend_callback": frontend_callback})
+        return json_safe({"url": url, "state": state, "frontend_callback": frontend_callback})
 
     def make_callback_handler(provider_id: str):
         async def handler(ctx: "HookContext"):

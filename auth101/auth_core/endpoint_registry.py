@@ -7,7 +7,7 @@ keep the default path so the client URL stays the same.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Callable
 
 
 # Reserved names for core auth. Plugins use these keys to override the default handler.
@@ -20,7 +20,7 @@ CORE_ENDPOINT_NAMES = frozenset({
 })
 
 # Default method and path for each core endpoint. Overrides keep this path.
-DEFAULT_CORE_PATHS: Dict[str, Tuple[str, str]] = {
+DEFAULT_CORE_PATHS: dict[str, tuple[str, str]] = {
     "sign_up_email": ("POST", "/sign-up/email"),
     "sign_in_email": ("POST", "/sign-in/email"),
     "get_session": ("GET", "/get-session"),
@@ -33,11 +33,14 @@ CORE_ORDER = ("sign_up_email", "sign_in_email", "get_session", "refresh", "sign_
 
 
 class Route:
-    def __init__(self, method: str, path: str, handler: Callable):
+    """A single HTTP route: method, path, and async handler."""
+
+    def __init__(self, method: str, path: str, handler: Callable) -> None:
         self.method = method.upper()
         self.path = path if path.startswith("/") else "/" + path.strip("/")
         self.handler = handler
-        
+
+
 class EndpointRegistry:
     """
     Registry of named endpoints. Core endpoints can be overridden by plugins
@@ -46,18 +49,17 @@ class EndpointRegistry:
 
     def __init__(self) -> None:
         # name -> Route for core endpoints
-        self._core: Dict[str, Route] = {}
+        self._core: dict[str, Route] = {}
         # List[Route] for plugin-only (non-core) endpoints
-        self._custom: List[Route] = []
+        self._custom: list[Route] = []
 
-    def register_core(
-        self,
-        name: str,
-        route: Route,
-    ) -> None:
+    def register_core(self, name: str, route: Route) -> None:
         """Register a core endpoint by name."""
         if name not in CORE_ENDPOINT_NAMES:
-            raise ValueError(f"Unknown core endpoint name: {name!r}. Reserved: {sorted(CORE_ENDPOINT_NAMES)}")
+            raise ValueError(
+                f"Unknown core endpoint name: {name!r}. "
+                f"Reserved: {sorted(CORE_ENDPOINT_NAMES)}"
+            )
         self._core[name] = route
 
     def register_plugin_endpoint(self, name: str, route: Route) -> None:
@@ -71,7 +73,7 @@ class EndpointRegistry:
         else:
             self._custom.append(route)
 
-    def find_route(self, method: str, path: str) -> Optional[Route]:
+    def find_route(self, method: str, path: str) -> Route | None:
         """Resolve (method, path) to a route. Core slots first (in order), then custom."""
         method = method.upper()
         path = path if path.startswith("/") else "/" + path.strip("/")
