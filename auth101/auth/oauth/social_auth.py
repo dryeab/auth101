@@ -6,14 +6,15 @@ import secrets
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from ...api import APIError, AuthResponse, create_route, json_safe, session_cookie_headers
+from ...api import APIError, AuthResponse, json_safe, session_cookie_headers
+from ...endpoint_registry import Route
 from .oauth_service import OAuthService
 from .oauth_state import consume_state, set_state
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
 
-    from .hooks.context import HookContext
+    from ...hooks.context import HookContext
 
 
 def register_social_endpoints(auth: Auth101) -> None:
@@ -100,15 +101,13 @@ def register_social_endpoints(auth: Auth101) -> None:
         return handler
 
     auth.endpoint_registry.register_plugin_endpoint(
-        "sign_in_social_get", create_route("/sign-in/social", "GET", sign_in_social_handler)
+        "sign_in_social_get", Route("/sign-in/social", "GET", sign_in_social_handler)
     )
     auth.endpoint_registry.register_plugin_endpoint(
-        "sign_in_social_post", create_route("/sign-in/social", "POST", sign_in_social_handler)
+        "sign_in_social_post", Route("/sign-in/social", "POST", sign_in_social_handler)
     )
     for provider_id in social:
         auth.endpoint_registry.register_plugin_endpoint(
             f"oauth_callback_{provider_id}",
-            create_route(
-                f"/oauth/callback/{provider_id}", "GET", make_callback_handler(provider_id)
-            ),
+            Route(f"/oauth/callback/{provider_id}", "GET", make_callback_handler(provider_id)),
         )

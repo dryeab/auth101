@@ -15,7 +15,7 @@ class Auth101Plugin:
 
         plugin = Auth101Plugin(
             id="my-plugin",
-            endpoints={"hello": create_route("/my-plugin/hello", "GET", handler)},
+            endpoints={"hello": Route("/my-plugin/hello", "GET", handler)},
         )
 
     endpoints: name -> Route. Use a key in CORE_ENDPOINT_NAMES (e.g. sign_in_email)

@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, overload
-
-from .endpoint_registry import Route
 
 # HttpOnly cookie names (no config params)
 COOKIE_ACCESS = "auth101_access"
@@ -147,17 +144,3 @@ class APIError(Exception):
     @staticmethod
     def not_found(message: str = "Not found") -> APIError:
         return APIError("NOT_FOUND", message, 404)
-
-
-def create_route(
-    path: str,
-    method: str,
-    handler: Callable[..., Awaitable[Any]],
-) -> Route:
-    """Create a route for use in plugins.
-
-    path: e.g. "/my-plugin/hello"
-    method: "GET" or "POST"
-    handler: async (ctx) -> dict | response; receives context with path, body, context, etc.
-    """
-    return Route(method, path, handler)

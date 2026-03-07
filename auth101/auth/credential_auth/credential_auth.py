@@ -9,11 +9,11 @@ from ...api import (
     AuthResponse,
     clear_session_cookies,
     cookie_tuples_to_headers,
-    create_route,
     json_safe,
     parse_cookie,
     session_cookie_headers,
 )
+from ...endpoint_registry import Route
 from ...service.user_service import UserAlreadyHasCredentialError
 
 if TYPE_CHECKING:
@@ -232,17 +232,13 @@ def register_core_endpoints(auth: Auth101) -> None:
         )
 
     auth.endpoint_registry.register_core(
-        "sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler)
+        "sign_up_email", Route("/sign-up/email", "POST", sign_up_email_handler)
     )
     auth.endpoint_registry.register_core(
-        "sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler)
+        "sign_in_email", Route("/sign-in/email", "POST", sign_in_email_handler)
     )
     auth.endpoint_registry.register_core(
-        "get_session", create_route("/session", "GET", get_session_handler)
+        "get_session", Route("/session", "GET", get_session_handler)
     )
-    auth.endpoint_registry.register_core(
-        "refresh", create_route("/refresh", "POST", refresh_handler)
-    )
-    auth.endpoint_registry.register_core(
-        "sign_out", create_route("/sign-out", "POST", sign_out_handler)
-    )
+    auth.endpoint_registry.register_core("refresh", Route("/refresh", "POST", refresh_handler))
+    auth.endpoint_registry.register_core("sign_out", Route("/sign-out", "POST", sign_out_handler))

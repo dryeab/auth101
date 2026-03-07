@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..api import create_route
+from ..endpoint_registry import Route
 from ..hooks.context import HookContext
 from .base import Auth101Plugin
 
@@ -95,9 +95,9 @@ async def _handle_status(ctx: HookContext) -> dict[str, Any]:
 DEMO_PLUGIN = Auth101Plugin(
     id="demo-plugin",
     endpoints={
-        "ping": create_route("/demo-plugin/ping", "GET", _handle_ping),
-        "echo": create_route("/demo-plugin/echo", "POST", _handle_echo),
-        "status": create_route("/demo-plugin/status", "GET", _handle_status),
+        "ping": Route("/demo-plugin/ping", "GET", _handle_ping),
+        "echo": Route("/demo-plugin/echo", "POST", _handle_echo),
+        "status": Route("/demo-plugin/status", "GET", _handle_status),
     },
     hooks={
         "before": [

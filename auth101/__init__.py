@@ -1,9 +1,9 @@
 """auth101 - Simple email/password authentication for Python."""
 
-from .api import APIError, AuthRequest, AuthResponse, create_route
+from .api import APIError, AuthRequest, AuthResponse
 from .auth101 import Auth101
 from .config import AuthConfig, Hooks
-from .endpoint_registry import CORE_ENDPOINT_NAMES
+from .endpoint_registry import CORE_ENDPOINT_NAMES, Route
 from .hooks.context import HookContext
 from .plugins.base import Auth101Plugin
 
@@ -15,7 +15,7 @@ __all__ = [
     "APIError",
     "AuthRequest",
     "AuthResponse",
-    "create_route",
+    "Route",
     "CORE_ENDPOINT_NAMES",
     "Auth101Plugin",
 ]
