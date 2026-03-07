@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -32,10 +31,3 @@ class HookContext:
         if not self.headers:
             return None
         return self.headers.get(name) or self.headers.get(name.lower())
-
-
-def create_auth_middleware(
-    handler: Callable[..., Awaitable[Any]],
-) -> Callable[..., Awaitable[Any]]:
-    """Wrap a handler for use as a before/after hook. Returns the handler as-is."""
-    return handler
