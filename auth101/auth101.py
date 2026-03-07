@@ -14,7 +14,7 @@ from .auth_core.api import (
     AuthResponse,
     json_safe,
 )
-from .auth_core.config import CoreConfig, create_credential_auth
+from .auth_core.config import AuthConfig, create_credential_auth
 from .auth_core.core.credential_auth.credential_auth import register_core_endpoints
 from .auth_core.core.oauth.social_auth import register_social_endpoints
 from .auth_core.endpoint_registry import EndpointRegistry
@@ -32,7 +32,7 @@ from .auth_core.plugins.schema import PluginSchemaManager
 class Auth101:
     """Main Auth101 facade: one config, plugins, request hooks, credential API."""
 
-    def __init__(self, config: CoreConfig) -> None:
+    def __init__(self, config: AuthConfig) -> None:
         self.config = config
         self.schema_manager = PluginSchemaManager()
         self.hook_manager = HookManager()

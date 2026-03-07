@@ -3,7 +3,7 @@ Flask integration: mount Auth101 as a Blueprint.
 
 Usage:
     from auth101 import Auth101
-    from auth101.auth_core.config import CoreConfig
+    from auth101.auth_core.config import AuthConfig
 
     auth = Auth101(config)
     app.register_blueprint(auth.flask_router(), url_prefix="/auth")

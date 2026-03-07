@@ -23,7 +23,7 @@ class Hooks:
 
 
 @dataclass
-class CoreConfig:
+class AuthConfig:
     """Configuration for wiring the low-level auth core.
 
     Attributes:
@@ -50,8 +50,8 @@ class CoreConfig:
     frontend_callback_default: str = ""
 
 
-def create_credential_auth(config: CoreConfig) -> CredentialAuth:
-    """Wire up core services from a CoreConfig object."""
+def create_credential_auth(config: AuthConfig) -> CredentialAuth:
+    """Wire up core services from a AuthConfig object."""
     user_service = UserService(config.database)
     session_service = SessionService(
         config.database,

@@ -3,7 +3,7 @@ Django integration: mount Auth101 as URL patterns.
 
 Usage:
     from auth101 import Auth101
-    from auth101.auth_core.config import CoreConfig
+    from auth101.auth_core.config import AuthConfig
 
     auth = Auth101(config)
     # In your root urls.py:

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
 from auth101.auth_core.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
-from auth101.auth_core.config import CoreConfig
+from auth101.auth_core.config import AuthConfig
 
 
 def _unique_memory_url() -> str:
@@ -19,7 +19,7 @@ def _unique_memory_url() -> str:
 async def make_auth_with_social() -> tuple[Auth101, SQLAlchemyAdapter]:
     """Auth101 with social_providers (google) and base_url set."""
     adapter = SQLAlchemyAdapter(_unique_memory_url())
-    config = CoreConfig(
+    config = AuthConfig(
         database=adapter,
         secret="test-secret-key",
         base_url="http://localhost:8000/auth",

@@ -12,7 +12,7 @@ from sqlalchemy import text
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
 from auth101.auth_core.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest, create_route
-from auth101.auth_core.config import CoreConfig
+from auth101.auth_core.config import AuthConfig
 from auth101.auth_core.core.credential_auth.credential_auth import CredentialAuth
 from auth101.auth_core.plugins.base import Auth101Plugin
 from auth101.auth_core.plugins.schema import normalize_plugin_schema
@@ -30,11 +30,11 @@ def _unique_memory_url() -> str:
 async def make_auth(
     database_url: str | None = None,
 ) -> tuple[Auth101, SQLAlchemyAdapter]:
-    """Create adapter (ready at construction), CoreConfig, and Auth101."""
+    """Create adapter (ready at construction), AuthConfig, and Auth101."""
     if database_url is None:
         database_url = _unique_memory_url()
     adapter = SQLAlchemyAdapter(database_url)
-    config = CoreConfig(
+    config = AuthConfig(
         database=adapter,
         secret="test-secret-key-change-me-in-production",
         access_token_expires_in=60,
@@ -50,9 +50,9 @@ async def make_auth(
 
 
 def test_auth101_accepts_config() -> None:
-    """Auth101 can be constructed with a CoreConfig (adapter is ready at construction)."""
+    """Auth101 can be constructed with a AuthConfig (adapter is ready at construction)."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
+    config = AuthConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
     ca = auth.credential_auth
     assert ca is not None
@@ -62,7 +62,7 @@ def test_auth101_accepts_config() -> None:
 def test_credential_auth_returns_same_instance() -> None:
     """credential_auth() returns the same CredentialAuth instance."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
+    config = AuthConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
     ca1 = auth.credential_auth
     ca2 = auth.credential_auth
@@ -378,7 +378,7 @@ async def test_plugin_namespace_call_endpoint() -> None:
         },
     )
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(
+    config = AuthConfig(
         database=adapter,
         secret="test-secret-key-change-me-in-production",
         plugins=[plugin],
@@ -395,7 +395,7 @@ async def test_plugin_namespace_call_endpoint() -> None:
 def test_plugin_namespace_unknown_plugin_raises() -> None:
     """Accessing a non-existent plugin via auth.plugins raises AttributeError."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[])
+    config = AuthConfig(database=adapter, secret="test-secret-key-change-me", plugins=[])
     auth = Auth101(config)
 
     with pytest.raises(AttributeError, match="No plugin with attribute name"):
@@ -411,7 +411,7 @@ def test_plugin_namespace_unknown_endpoint_raises() -> None:
 
     plugin = Auth101Plugin(id="p", endpoints={"ok": create_route("/p/ok", "GET", ok_handler)})
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
+    config = AuthConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
     auth = Auth101(config)
 
     with pytest.raises(AttributeError, match="has no endpoint"):
@@ -432,7 +432,7 @@ async def test_plugin_overrides_core_endpoint() -> None:
         },
     )
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
+    config = AuthConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
     auth = Auth101(config)
 
     req = AuthRequest(
@@ -492,7 +492,7 @@ async def test_plugin_with_schema_creates_typed_table() -> None:
         },
     )
     auth, adapter = await make_auth()
-    config = CoreConfig(
+    config = AuthConfig(
         database=adapter,
         secret="test-secret-key-change-me",
         plugins=[plugin],
@@ -530,7 +530,7 @@ def test_plugin_schema_table_created_in_database() -> None:
 
     async def run() -> SQLAlchemyAdapter:
         auth, adapter = await make_auth()
-        config = CoreConfig(
+        config = AuthConfig(
             database=adapter,
             secret="test-secret-key-change-me",
             plugins=[plugin],
@@ -574,7 +574,7 @@ async def test_plugin_without_schema_uses_json_table() -> None:
     """Plugin without schema still gets a table (generic JSON store)."""
     plugin = Auth101Plugin(id="no-schema-plugin")
     auth, adapter = await make_auth()
-    config = CoreConfig(
+    config = AuthConfig(
         database=adapter,
         secret="test-secret-key-change-me",
         plugins=[plugin],
@@ -602,7 +602,7 @@ async def test_plugin_schema_disable_migration_skips_creation() -> None:
         },
     )
     auth, adapter = await make_auth()
-    config = CoreConfig(
+    config = AuthConfig(
         database=adapter,
         secret="test-secret-key-change-me",
         plugins=[plugin],

@@ -114,5 +114,5 @@ DEMO_PLUGIN = Auth101Plugin(
 
 
 def get_demo_plugin() -> Auth101Plugin:
-    """Return the demo plugin instance for use in CoreConfig.plugins."""
+    """Return the demo plugin instance for use in AuthConfig.plugins."""
     return DEMO_PLUGIN

@@ -3,7 +3,7 @@ FastAPI integration: mount Auth101 as an APIRouter.
 
 Usage:
     from auth101 import Auth101
-    from auth101.auth_core.config import CoreConfig
+    from auth101.auth_core.config import AuthConfig
 
     auth = Auth101(config)
     app.include_router(auth.fastapi_router(), prefix="/auth", tags=["auth"])
