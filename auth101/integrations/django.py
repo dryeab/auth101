@@ -3,7 +3,7 @@ Django integration: mount Auth101 as URL patterns.
 
 Usage:
     from auth101 import Auth101
-    from auth101.auth_core.config import AuthConfig
+    from auth101.config import AuthConfig
 
     auth = Auth101(config)
     # In your root urls.py:
@@ -32,7 +32,7 @@ def django_urlpatterns(auth: Auth101) -> list[Any]:
             "Django is required for this integration. Install with: pip install django"
         ) from err
 
-    from ..auth_core.api import AuthRequest
+    from ..api import AuthRequest
 
     def _view(request: Any, path: str = "") -> JsonResponse:
         raw_path = path.lstrip("/") if path.startswith("/") else path

@@ -11,11 +11,11 @@ from sqlalchemy import text
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.auth_core.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest, create_route
-from auth101.auth_core.config import AuthConfig
-from auth101.auth_core.core.credential_auth.credential_auth import CredentialAuth
-from auth101.auth_core.plugins.base import Auth101Plugin
-from auth101.auth_core.plugins.schema import normalize_plugin_schema
+from auth101.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest, create_route
+from auth101.auth.credential_auth.credential_auth import CredentialAuth
+from auth101.config import AuthConfig
+from auth101.plugins.base import Auth101Plugin
+from auth101.plugins.schema import normalize_plugin_schema
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -362,7 +362,7 @@ async def test_sign_up_sign_in() -> None:
 
 async def test_plugin_namespace_call_endpoint() -> None:
     """auth.plugins.<plugin_attr>.<endpoint_name>(body=...) invokes the endpoint and returns result."""
-    from auth101.auth_core.hooks.context import HookContext
+    from auth101.hooks.context import HookContext
 
     async def hello_handler(ctx: HookContext) -> dict[str, Any]:
         return {"message": "Hello", "path": ctx.path}
@@ -404,7 +404,7 @@ def test_plugin_namespace_unknown_plugin_raises() -> None:
 
 def test_plugin_namespace_unknown_endpoint_raises() -> None:
     """Calling unknown endpoint on a plugin raises AttributeError."""
-    from auth101.auth_core.hooks.context import HookContext
+    from auth101.hooks.context import HookContext
 
     async def ok_handler(ctx: HookContext) -> dict[str, Any]:
         return {}
@@ -420,7 +420,7 @@ def test_plugin_namespace_unknown_endpoint_raises() -> None:
 
 async def test_plugin_overrides_core_endpoint() -> None:
     """A plugin can override a core endpoint by using the same name; default path is kept."""
-    from auth101.auth_core.hooks.context import HookContext
+    from auth101.hooks.context import HookContext
 
     async def custom_sign_in(ctx: HookContext) -> dict[str, Any]:
         return {"overridden": True, "message": "custom sign-in"}

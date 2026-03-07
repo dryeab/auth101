@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..adapters.db.base import AuthDatabaseAdapter
-from .core.credential_auth.credential_auth import CredentialAuth
+from .adapters.db.base import AuthDatabaseAdapter
+from .auth.credential_auth.credential_auth import CredentialAuth
 from .service.session_service import SessionService
 from .service.token_service import TokenService
 from .service.user_service import UserService

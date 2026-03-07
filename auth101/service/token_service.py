@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timedelta
 
-from ...adapters.db.base import AuthDatabaseAdapter
+from ..adapters.db.base import AuthDatabaseAdapter
 from ..domain import Verification
 
 
@@ -113,26 +113,3 @@ class TokenService:
         object instead of only a boolean.
         """
         return await self._use_token(identifier, token)
-
-    # ------------------------------------------------------------------
-    # JS-style naming aliases (for symmetry with docs / other SDKs)
-    # ------------------------------------------------------------------
-
-    async def createVerificationToken(
-        self,
-        identifier: str,
-        *,
-        expires_in_minutes: int | None = None,
-        token: str | None = None,
-    ) -> Verification:
-        return await self.create_verification_token(
-            identifier=identifier,
-            expires_in_minutes=expires_in_minutes,
-            token=token,
-        )
-
-    async def validateToken(self, identifier: str, token: str) -> bool:
-        return await self.validate_token(identifier, token)
-
-    async def consumeToken(self, identifier: str, token: str) -> Verification | None:
-        return await self.consume_token(identifier, token)

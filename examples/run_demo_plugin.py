@@ -16,9 +16,9 @@ sys.path.insert(0, ".")
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.auth_core.api import AuthRequest
-from auth101.auth_core.config import AuthConfig
-from auth101.auth_core.plugins.demo_plugin import get_demo_plugin
+from auth101.api import AuthRequest
+from auth101.config import AuthConfig
+from auth101.plugins.demo_plugin import get_demo_plugin
 
 
 async def main():

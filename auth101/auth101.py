@@ -8,25 +8,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from .auth_core.api import (
+from .api import (
     APIError,
     AuthRequest,
     AuthResponse,
     json_safe,
 )
-from .auth_core.config import AuthConfig, create_credential_auth
-from .auth_core.core.credential_auth.credential_auth import register_core_endpoints
-from .auth_core.core.oauth.social_auth import register_social_endpoints
-from .auth_core.endpoint_registry import EndpointRegistry
-from .auth_core.hooks.context import HookContext
-from .auth_core.hooks.hook_manager import HookManager
-from .auth_core.plugins.base import Auth101Plugin
-from .auth_core.plugins.plugin_manager import PluginManager
-from .auth_core.plugins.plugin_namespace import (
-    PluginNamespaceContainer,
-    plugin_id_to_attr,
-)
-from .auth_core.plugins.schema import PluginSchemaManager
+from .auth.credential_auth.credential_auth import register_core_endpoints
+from .auth.oauth.social_auth import register_social_endpoints
+from .config import AuthConfig, create_credential_auth
+from .endpoint_registry import EndpointRegistry
+from .hooks.context import HookContext
+from .hooks.hook_manager import HookManager
+from .plugins.base import Auth101Plugin
+from .plugins.plugin_manager import PluginManager
+from .plugins.plugin_namespace import PluginNamespaceContainer, plugin_id_to_attr
+from .plugins.schema import PluginSchemaManager
 
 
 class Auth101:

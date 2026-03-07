@@ -26,8 +26,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 
-from ...auth_core.domain import Account, Session, User, Verification
-from ...auth_core.plugins.schema import TableDef, normalize_plugin_schema
+from ...domain import Account, Session, User, Verification
+from ...plugins.schema import TableDef, normalize_plugin_schema
 from .base import (
     AccountRepository,
     AuthDatabaseAdapter,

@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from ...auth_core.domain import Account, Session, User, Verification
+from ...domain import Account, Session, User, Verification
 
 # -----------------------------
 # User Repository

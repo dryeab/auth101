@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from ...adapters.db.base import AuthDatabaseAdapter
+from ..adapters.db.base import AuthDatabaseAdapter
 from ..domain import Account, User
 from ..security import hash_password, verify_password
 
