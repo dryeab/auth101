@@ -9,7 +9,10 @@ All handlers and hooks print to stdout so you can see the execution flow.
 
 from __future__ import annotations
 
+from typing import Any
+
 from ..api import create_route
+from ..hooks.context import HookContext
 from .base import Auth101Plugin
 
 # ---------------------------------------------------------------------------
@@ -38,26 +41,26 @@ DEMO_PLUGIN_SCHEMA = {
 # ---------------------------------------------------------------------------
 
 
-async def _demo_before_all(ctx):
+async def _demo_before_all(ctx: HookContext) -> None:
     print(f"[demo_plugin] BEFORE (all): {ctx.method} {ctx.path}")
     return None
 
 
-async def _demo_after_all(ctx):
+async def _demo_after_all(ctx: HookContext) -> None:
     print(
         f"[demo_plugin] AFTER (all): {ctx.method} {ctx.path} -> returned={ctx.context.get('returned')}"
     )
 
 
-def _only_demo_paths(ctx):
+def _only_demo_paths(ctx: HookContext) -> bool:
     return ctx.path.startswith("/demo-plugin/")
 
 
-async def _demo_before_demo_only(ctx):
+async def _demo_before_demo_only(ctx: HookContext) -> None:
     print(f"[demo_plugin] BEFORE (demo paths only): {ctx.method} {ctx.path}")
 
 
-async def _demo_after_demo_only(ctx):
+async def _demo_after_demo_only(ctx: HookContext) -> None:
     print(f"[demo_plugin] AFTER (demo paths only): {ctx.method} {ctx.path}")
 
 
@@ -66,17 +69,17 @@ async def _demo_after_demo_only(ctx):
 # ---------------------------------------------------------------------------
 
 
-async def _handle_ping(ctx):
+async def _handle_ping(ctx: HookContext) -> dict[str, Any]:
     print(f"[demo_plugin] handler: ping path={ctx.path} body={ctx.body}")
     return {"ok": True, "message": "pong", "path": ctx.path}
 
 
-async def _handle_echo(ctx):
+async def _handle_echo(ctx: HookContext) -> dict[str, Any]:
     print(f"[demo_plugin] handler: echo path={ctx.path} body={ctx.body}")
     return {"echo": ctx.body, "path": ctx.path}
 
 
-async def _handle_status(ctx):
+async def _handle_status(ctx: HookContext) -> dict[str, Any]:
     print(f"[demo_plugin] handler: status path={ctx.path} query={ctx.query}")
     return {
         "plugin_id": "demo-plugin",

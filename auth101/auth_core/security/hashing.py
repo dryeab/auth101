@@ -20,7 +20,9 @@ def hash_password(password: str, pwd_ctx: CryptContext | None = None) -> str:
         The hashed password string
     """
     ctx = pwd_ctx or DEFAULT_PWD_CTX
-    return ctx.hash(password)
+    out = ctx.hash(password)
+    assert isinstance(out, str), "hash must return str"
+    return out
 
 
 def verify_password(password: str, password_hash: str, pwd_ctx: CryptContext | None = None) -> bool:
@@ -36,6 +38,8 @@ def verify_password(password: str, password_hash: str, pwd_ctx: CryptContext | N
     """
     ctx = pwd_ctx or DEFAULT_PWD_CTX
     try:
-        return ctx.verify(password, password_hash)
+        out = ctx.verify(password, password_hash)
+        assert isinstance(out, bool), "verify must return bool"
+        return out
     except Exception:
         return False

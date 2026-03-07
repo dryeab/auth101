@@ -97,5 +97,5 @@ class PluginNamespaceContainer:
             )
         return PluginNamespace(self._auth, plugin)
 
-    def __dir__(self) -> list:
+    def __dir__(self) -> list[str]:
         return list(self._plugin_map.keys())

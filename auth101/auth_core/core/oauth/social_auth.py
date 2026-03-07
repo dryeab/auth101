@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import secrets
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any
 
 from ...api import APIError, AuthResponse, create_route, json_safe, session_cookie_headers
 from .oauth_service import OAuthService
 from .oauth_state import consume_state, set_state
 
-if False:
+if TYPE_CHECKING:
     from auth101.auth101 import Auth101
 
     from .hooks.context import HookContext
@@ -30,7 +32,7 @@ def register_social_endpoints(auth: Auth101) -> None:
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")
     frontend_default = getattr(config, "frontend_callback_default", "") or ""
 
-    async def sign_in_social_handler(ctx: HookContext) -> dict:
+    async def sign_in_social_handler(ctx: HookContext) -> dict[str, Any]:
         body = (ctx.body or {}) if ctx.method == "POST" else {}
         query = ctx.query or {}
         provider = (body.get("provider") or query.get("provider") or "").strip()
@@ -49,10 +51,19 @@ def register_social_endpoints(auth: Auth101) -> None:
         state = secrets.token_urlsafe(32)
         set_state(state)
         url = oauth_service.get_authorize_url(provider, server_redirect_uri, state)
-        return json_safe({"url": url, "state": state, "frontend_callback": frontend_callback})
+        body_dict: dict[str, Any] = {
+            "url": url,
+            "state": state,
+            "frontend_callback": frontend_callback,
+        }
+        result = json_safe(body_dict)
+        assert isinstance(result, dict), "json_safe(dict) returns dict"
+        return result
 
-    def make_callback_handler(provider_id: str):
-        async def handler(ctx: HookContext):
+    def make_callback_handler(
+        provider_id: str,
+    ) -> Callable[[HookContext], Awaitable[AuthResponse]]:
+        async def handler(ctx: HookContext) -> AuthResponse:
             query = ctx.query or {}
             code = query.get("code")
             state = query.get("state")
@@ -82,7 +93,7 @@ def register_social_endpoints(auth: Auth101) -> None:
             at = result.get("access_token")
             rt = result.get("refresh_token")
             headers_list = [("Location", redirect_url)] + session_cookie_headers(
-                at, rt or "", config
+                at or "", rt or "", config
             )
             return AuthResponse(status=302, headers=headers_list, body=None)
 

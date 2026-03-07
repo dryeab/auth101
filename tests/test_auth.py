@@ -4,6 +4,7 @@ Uses in-memory SQLite and async core; tests run via pytest-asyncio (asyncio_mode
 """
 
 import uuid
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -26,7 +27,9 @@ def _unique_memory_url() -> str:
     return f"sqlite:///file:mem_{uuid.uuid4().hex}?mode=memory&cache=private"
 
 
-async def make_auth(database_url: str | None = None):
+async def make_auth(
+    database_url: str | None = None,
+) -> tuple[Auth101, SQLAlchemyAdapter]:
     """Create adapter (ready at construction), CoreConfig, and Auth101."""
     if database_url is None:
         database_url = _unique_memory_url()
@@ -46,7 +49,7 @@ async def make_auth(database_url: str | None = None):
 # ---------------------------------------------------------------------------
 
 
-def test_auth101_accepts_config():
+def test_auth101_accepts_config() -> None:
     """Auth101 can be constructed with a CoreConfig (adapter is ready at construction)."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
     config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
@@ -56,7 +59,7 @@ def test_auth101_accepts_config():
     assert isinstance(ca, CredentialAuth)
 
 
-def test_credential_auth_returns_same_instance():
+def test_credential_auth_returns_same_instance() -> None:
     """credential_auth() returns the same CredentialAuth instance."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
     config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
@@ -71,7 +74,7 @@ def test_credential_auth_returns_same_instance():
 # ---------------------------------------------------------------------------
 
 
-async def test_sign_up_returns_user_and_tokens():
+async def test_sign_up_returns_user_and_tokens() -> None:
     """Sign up creates a user and returns user, access_token, refresh_token, expires_in."""
     auth, adapter = await make_auth()
     result = await auth.credential_auth.sign_up(
@@ -89,7 +92,7 @@ async def test_sign_up_returns_user_and_tokens():
     assert isinstance(result["expires_in"], (int, float))
 
 
-async def test_sign_up_duplicate_email_raises():
+async def test_sign_up_duplicate_email_raises() -> None:
     """Sign up with an existing email raises ValueError."""
     auth, adapter = await make_auth()
     await auth.credential_auth.sign_up(
@@ -103,7 +106,7 @@ async def test_sign_up_duplicate_email_raises():
         )
 
 
-async def test_sign_up_with_name_and_extra():
+async def test_sign_up_with_name_and_extra() -> None:
     """Sign up with name and extra stores them on the user."""
     auth, adapter = await make_auth()
     result = await auth.credential_auth.sign_up(
@@ -121,7 +124,7 @@ async def test_sign_up_with_name_and_extra():
 # ---------------------------------------------------------------------------
 
 
-async def test_sign_in_success_after_sign_up():
+async def test_sign_in_success_after_sign_up() -> None:
     """After sign up, sign in with same credentials returns user and tokens."""
     auth, adapter = await make_auth()
     await auth.credential_auth.sign_up(
@@ -138,7 +141,7 @@ async def test_sign_in_success_after_sign_up():
     assert "refresh_token" in result
 
 
-async def test_sign_in_wrong_password_returns_none():
+async def test_sign_in_wrong_password_returns_none() -> None:
     """Sign in with wrong password returns None."""
     auth, adapter = await make_auth()
     await auth.credential_auth.sign_up(
@@ -152,7 +155,7 @@ async def test_sign_in_wrong_password_returns_none():
     assert result is None
 
 
-async def test_sign_in_unknown_email_returns_none():
+async def test_sign_in_unknown_email_returns_none() -> None:
     """Sign in with unknown email returns None."""
     auth, adapter = await make_auth()
     result = await auth.credential_auth.sign_in(
@@ -167,7 +170,7 @@ async def test_sign_in_unknown_email_returns_none():
 # ---------------------------------------------------------------------------
 
 
-async def test_validate_credentials_success():
+async def test_validate_credentials_success() -> None:
     """validate_credentials returns User when email/password match."""
     auth, adapter = await make_auth()
     await auth.credential_auth.sign_up(
@@ -182,7 +185,7 @@ async def test_validate_credentials_success():
     assert user.email == "validate@example.com"
 
 
-async def test_validate_credentials_wrong_password_returns_none():
+async def test_validate_credentials_wrong_password_returns_none() -> None:
     """validate_credentials returns None when password is wrong."""
     auth, adapter = await make_auth()
     await auth.credential_auth.sign_up(
@@ -201,7 +204,7 @@ async def test_validate_credentials_wrong_password_returns_none():
 # ---------------------------------------------------------------------------
 
 
-async def test_sign_up_via_handle_request_sets_cookies_and_omits_tokens_from_body():
+async def test_sign_up_via_handle_request_sets_cookies_and_omits_tokens_from_body() -> None:
     """POST /sign-up/email returns user and expires_in in body; tokens only in Set-Cookie."""
     auth, _ = await make_auth()
     req = AuthRequest(
@@ -224,7 +227,7 @@ async def test_sign_up_via_handle_request_sets_cookies_and_omits_tokens_from_bod
     assert COOKIE_REFRESH in cookie_strs
 
 
-async def test_sign_in_via_handle_request_sets_cookies_and_omits_tokens_from_body():
+async def test_sign_in_via_handle_request_sets_cookies_and_omits_tokens_from_body() -> None:
     """POST /sign-in/email returns user and expires_in in body; tokens only in Set-Cookie."""
     auth, _ = await make_auth()
     await auth.credential_auth.sign_up(email="signincookie@example.com", password="mypass")
@@ -247,7 +250,7 @@ async def test_sign_in_via_handle_request_sets_cookies_and_omits_tokens_from_bod
     assert COOKIE_REFRESH in cookie_strs
 
 
-async def test_get_session_accepts_cookie():
+async def test_get_session_accepts_cookie() -> None:
     """GET /session with auth cookie returns user (no Bearer required)."""
     auth, _ = await make_auth()
     sign_up_req = AuthRequest(
@@ -276,7 +279,7 @@ async def test_get_session_accepts_cookie():
     assert session_resp.body["user"]["email"] == "sessioncookie@example.com"
 
 
-async def test_refresh_via_handle_request_accepts_cookie_and_returns_new_cookies():
+async def test_refresh_via_handle_request_accepts_cookie_and_returns_new_cookies() -> None:
     """POST /refresh with refresh cookie returns user and expires_in; new tokens only in Set-Cookie."""
     auth, _ = await make_auth()
     sign_up_req = AuthRequest(
@@ -314,7 +317,7 @@ async def test_refresh_via_handle_request_accepts_cookie_and_returns_new_cookies
     assert COOKIE_REFRESH in cookie_strs
 
 
-async def test_sign_out_clears_cookies():
+async def test_sign_out_clears_cookies() -> None:
     """POST /sign-out returns 200 with cookies that clear the session."""
     auth, _ = await make_auth()
     req = AuthRequest(method="POST", path="/sign-out", body={})
@@ -336,7 +339,7 @@ async def test_sign_out_clears_cookies():
 # ---------------------------------------------------------------------------
 
 
-async def test_sign_up_sign_in():
+async def test_sign_up_sign_in() -> None:
     """sign_up and sign_in work correctly."""
     auth, adapter = await make_auth()
     result = await auth.credential_auth.sign_up(
@@ -357,17 +360,21 @@ async def test_sign_up_sign_in():
 # ---------------------------------------------------------------------------
 
 
-async def test_plugin_namespace_call_endpoint():
+async def test_plugin_namespace_call_endpoint() -> None:
     """auth.plugins.<plugin_attr>.<endpoint_name>(body=...) invokes the endpoint and returns result."""
+    from auth101.auth_core.hooks.context import HookContext
 
-    async def hello_handler(ctx):
+    async def hello_handler(ctx: HookContext) -> dict[str, Any]:
         return {"message": "Hello", "path": ctx.path}
+
+    async def echo_handler(ctx: HookContext) -> dict[str, Any]:
+        return {"echo": ctx.body}
 
     plugin = Auth101Plugin(
         id="my-plugin",
         endpoints={
             "hello": create_route("/my-plugin/hello", "GET", hello_handler),
-            "echo": create_route("/my-plugin/echo", "POST", lambda ctx: {"echo": ctx.body}),
+            "echo": create_route("/my-plugin/echo", "POST", echo_handler),
         },
     )
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
@@ -385,7 +392,7 @@ async def test_plugin_namespace_call_endpoint():
     assert out2["echo"] == {"foo": "bar"}
 
 
-def test_plugin_namespace_unknown_plugin_raises():
+def test_plugin_namespace_unknown_plugin_raises() -> None:
     """Accessing a non-existent plugin via auth.plugins raises AttributeError."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
     config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[])
@@ -395,9 +402,14 @@ def test_plugin_namespace_unknown_plugin_raises():
         _ = auth.plugins.nonexistent
 
 
-def test_plugin_namespace_unknown_endpoint_raises():
+def test_plugin_namespace_unknown_endpoint_raises() -> None:
     """Calling unknown endpoint on a plugin raises AttributeError."""
-    plugin = Auth101Plugin(id="p", endpoints={"ok": create_route("/p/ok", "GET", lambda ctx: {})})
+    from auth101.auth_core.hooks.context import HookContext
+
+    async def ok_handler(ctx: HookContext) -> dict[str, Any]:
+        return {}
+
+    plugin = Auth101Plugin(id="p", endpoints={"ok": create_route("/p/ok", "GET", ok_handler)})
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
     config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
     auth = Auth101(config)
@@ -406,10 +418,11 @@ def test_plugin_namespace_unknown_endpoint_raises():
         _ = auth.plugins.p.no_such_endpoint
 
 
-async def test_plugin_overrides_core_endpoint():
+async def test_plugin_overrides_core_endpoint() -> None:
     """A plugin can override a core endpoint by using the same name; default path is kept."""
+    from auth101.auth_core.hooks.context import HookContext
 
-    async def custom_sign_in(ctx):
+    async def custom_sign_in(ctx: HookContext) -> dict[str, Any]:
         return {"overridden": True, "message": "custom sign-in"}
 
     plugin = Auth101Plugin(
@@ -438,7 +451,7 @@ async def test_plugin_overrides_core_endpoint():
 # ---------------------------------------------------------------------------
 
 
-def test_normalize_plugin_schema():
+def test_normalize_plugin_schema() -> None:
     """normalize_plugin_schema validates and normalizes a plugin schema dict."""
     schema = {
         "rate_limit": {
@@ -458,13 +471,13 @@ def test_normalize_plugin_schema():
     assert out["rate_limit"]["fields"]["window_start"]["type"] == "date"
 
 
-def test_normalize_plugin_schema_invalid_type_raises():
+def test_normalize_plugin_schema_invalid_type_raises() -> None:
     """normalize_plugin_schema raises ValueError for invalid field type."""
     with pytest.raises(ValueError, match="type must be one of"):
         normalize_plugin_schema({"t": {"fields": {"x": {"type": "invalid"}}}})
 
 
-async def test_plugin_with_schema_creates_typed_table():
+async def test_plugin_with_schema_creates_typed_table() -> None:
     """Plugin with schema gets typed table; create/find/update/delete work with real columns."""
     plugin = Auth101Plugin(
         id="rate-limit-plugin",
@@ -500,7 +513,7 @@ async def test_plugin_with_schema_creates_typed_table():
     assert await table.find({"id": rec["id"]}) is None
 
 
-def test_plugin_schema_table_created_in_database():
+def test_plugin_schema_table_created_in_database() -> None:
     """Plugin schema table is actually created in the database with expected columns."""
     plugin = Auth101Plugin(
         id="rate-limit-plugin",
@@ -515,7 +528,7 @@ def test_plugin_schema_table_created_in_database():
         },
     )
 
-    async def run():
+    async def run() -> SQLAlchemyAdapter:
         auth, adapter = await make_auth()
         config = CoreConfig(
             database=adapter,
@@ -557,7 +570,7 @@ def test_plugin_schema_table_created_in_database():
         )
 
 
-async def test_plugin_without_schema_uses_json_table():
+async def test_plugin_without_schema_uses_json_table() -> None:
     """Plugin without schema still gets a table (generic JSON store)."""
     plugin = Auth101Plugin(id="no-schema-plugin")
     auth, adapter = await make_auth()
@@ -572,11 +585,12 @@ async def test_plugin_without_schema_uses_json_table():
     assert "id" in rec
     assert rec["foo"] == "bar"
     found = await table.find({"id": rec["id"]})
+    assert found is not None
     assert found["foo"] == "bar"
     assert found["n"] == 42
 
 
-async def test_plugin_schema_disable_migration_skips_creation():
+async def test_plugin_schema_disable_migration_skips_creation() -> None:
     """Table with disable_migration: True is not created by apply_plugin_schemas (no error)."""
     plugin = Auth101Plugin(
         id="no-migrate-plugin",

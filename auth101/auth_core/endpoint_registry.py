@@ -7,7 +7,8 @@ keep the default path so the client URL stays the same.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 # Reserved names for core auth. Plugins use these keys to override the default handler.
 CORE_ENDPOINT_NAMES = frozenset(
@@ -36,7 +37,12 @@ CORE_ORDER = ("sign_up_email", "sign_in_email", "get_session", "refresh", "sign_
 class Route:
     """A single HTTP route: method, path, and async handler."""
 
-    def __init__(self, method: str, path: str, handler: Callable) -> None:
+    def __init__(
+        self,
+        method: str,
+        path: str,
+        handler: Callable[..., Awaitable[Any]],
+    ) -> None:
         self.method = method.upper()
         self.path = path if path.startswith("/") else "/" + path.strip("/")
         self.handler = handler

@@ -14,6 +14,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from fastapi.responses import JSONResponse, RedirectResponse
+
     from ..auth101 import Auth101
 
 
@@ -31,7 +33,7 @@ def fastapi_router(auth: Auth101) -> Any:
 
     router = APIRouter()
 
-    async def _handle(path: str, request: Request):
+    async def _handle(path: str, request: Request) -> JSONResponse | RedirectResponse:
         raw_path = path.lstrip("/") if path.startswith("/") else path
         auth_path = "/" + raw_path if raw_path else "/"
 
@@ -58,18 +60,32 @@ def fastapi_router(auth: Auth101) -> Any:
             raw=request,
         )
         response = await auth.handle_request(auth_request)
-        if response.status == 302 and response.headers and response.headers.get("Location"):
+        location: str | None = None
+        if response.headers:
+            if isinstance(response.headers, dict):
+                location = response.headers.get("Location")
+            else:
+                for k, v in response.headers:
+                    if k == "Location":
+                        location = v
+                        break
+        if response.status == 302 and location:
             from fastapi.responses import RedirectResponse
 
-            return RedirectResponse(url=response.headers["Location"], status_code=302)
+            return RedirectResponse(url=location, status_code=302)
+        resp_headers: dict[str, str] = (
+            dict(response.headers)
+            if isinstance(response.headers, list)
+            else (response.headers or {})
+        )
         return JSONResponse(
             content=response.body if response.body is not None else {},
             status_code=response.status,
-            headers=response.headers or {},
+            headers=resp_headers,
         )
 
-    @router.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
-    async def _catch_all(request: Request, path: str = "") -> JSONResponse:
+    @router.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])  # type: ignore[untyped-decorator]
+    async def _catch_all(request: Request, path: str = "") -> Any:
         return await _handle(path, request)
 
     return router

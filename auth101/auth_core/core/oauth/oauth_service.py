@@ -44,7 +44,9 @@ def _http_post_form(url: str, data: dict[str, str]) -> dict[str, Any]:
     req.add_header("Accept", "application/json")
     req.add_header("Content-Type", "application/x-www-form-urlencoded")
     with urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        data = json.loads(resp.read().decode("utf-8"))
+        assert isinstance(data, dict), "expected JSON object"
+        return data
 
 
 def _http_get_json(url: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
@@ -54,7 +56,9 @@ def _http_get_json(url: str, headers: dict[str, str] | None = None) -> dict[str,
         for k, v in headers.items():
             req.add_header(k, v)
     with urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        data = json.loads(resp.read().decode("utf-8"))
+        assert isinstance(data, dict), "expected JSON object"
+        return data
 
 
 class OAuthService:

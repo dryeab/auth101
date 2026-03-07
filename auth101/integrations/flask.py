@@ -65,8 +65,8 @@ def flask_router(auth: Auth101) -> Any:
             headers=response.headers or {},
         )
 
-    @bp.route("/", defaults={"path": ""}, methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
-    @bp.route("/<path:path>", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    @bp.route("/", defaults={"path": ""}, methods=["GET", "POST", "PUT", "PATCH", "DELETE"])  # type: ignore[untyped-decorator]
+    @bp.route("/<path:path>", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])  # type: ignore[untyped-decorator]
     def _catch_all(path: str) -> FlaskResponse:
         return _handle(path)
 

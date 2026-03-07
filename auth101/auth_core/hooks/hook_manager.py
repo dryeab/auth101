@@ -6,7 +6,9 @@ from typing import Any
 from .context import HookContext
 
 
-def _normalize_request_hook(entry: Any) -> tuple[Callable | None, Callable[..., Awaitable[Any]]]:
+def _normalize_request_hook(
+    entry: Any,
+) -> tuple[Callable[[HookContext], bool] | None, Callable[..., Awaitable[Any]]]:
     """Return (matcher, handler). Matcher None means always run."""
     if callable(entry) and not isinstance(entry, (list, tuple)):
         return (None, entry)
@@ -18,15 +20,19 @@ def _normalize_request_hook(entry: Any) -> tuple[Callable | None, Callable[..., 
 class HookManager:
     """Request-scoped before/after hooks only."""
 
-    def __init__(self):
-        self._before_request: list[tuple[Callable | None, Callable[..., Awaitable[Any]]]] = []
-        self._after_request: list[tuple[Callable | None, Callable[..., Awaitable[Any]]]] = []
+    def __init__(self) -> None:
+        self._before_request: list[
+            tuple[Callable[..., bool] | None, Callable[..., Awaitable[Any]]]
+        ] = []
+        self._after_request: list[
+            tuple[Callable[..., bool] | None, Callable[..., Awaitable[Any]]]
+        ] = []
 
     def add_before_request(
         self,
         matcher: Callable[[HookContext], bool] | None,
         handler: Callable[..., Awaitable[Any]],
-    ):
+    ) -> None:
         """Register a before-request hook. matcher=None runs for all requests."""
         self._before_request.append((matcher, handler))
 
@@ -34,7 +40,7 @@ class HookManager:
         self,
         matcher: Callable[[HookContext], bool] | None,
         handler: Callable[..., Awaitable[Any]],
-    ):
+    ) -> None:
         """Register an after-request hook. matcher=None runs for all requests."""
         self._after_request.append((matcher, handler))
 

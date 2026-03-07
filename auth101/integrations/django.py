@@ -69,7 +69,10 @@ def django_urlpatterns(auth: Auth101) -> list[Any]:
             safe=False,
         )
         if response.headers:
-            for k, v in response.headers.items():
+            items = (
+                response.headers.items() if isinstance(response.headers, dict) else response.headers
+            )
+            for k, v in items:
                 resp[k] = v
         return resp
 

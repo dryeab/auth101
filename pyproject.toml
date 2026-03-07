@@ -52,11 +52,7 @@ known-first-party = ["auth101"]
 # ==== mypy ====
 [tool.mypy]
 python_version = "3.11"
-strict = false
-warn_return_any = true
-warn_unused_ignores = true
+strict = true
 exclude = ["build/", "dist/", ".*\\.egg-info"]
 explicit_package_bases = true
 ignore_missing_imports = true
-# Relax so pre-commit passes; tighten (remove disable_error_code) as types are fixed
-disable_error_code = ["no-any-return", "arg-type", "union-attr", "call-overload"]

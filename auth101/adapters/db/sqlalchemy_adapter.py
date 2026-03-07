@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TypeVar
 
 from sqlalchemy import (
     Boolean,
@@ -26,7 +27,7 @@ from sqlalchemy import (
 from sqlalchemy.engine import Engine
 
 from ...auth_core.domain import Account, Session, User, Verification
-from ...auth_core.plugins.schema import normalize_plugin_schema
+from ...auth_core.plugins.schema import TableDef, normalize_plugin_schema
 from .base import (
     AccountRepository,
     AuthDatabaseAdapter,
@@ -122,7 +123,7 @@ def _build_plugin_table(metadata: MetaData, table_name: str) -> Table:
 
 
 def _build_plugin_table_from_schema(
-    metadata: MetaData, table_name: str, table_def: dict[str, Any]
+    metadata: MetaData, table_name: str, table_def: TableDef | dict[str, Any]
 ) -> Table:
     """Build a SQLAlchemy Table from a plugin schema table definition."""
     cols = [Column("id", String(36), primary_key=True)]
@@ -147,7 +148,10 @@ def _build_plugin_table_from_schema(
     return Table(table_name, metadata, *cols)
 
 
-async def _run_in_thread(fn, *args, **kwargs):
+T = TypeVar("T")
+
+
+async def _run_in_thread(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
     return await asyncio.to_thread(fn, *args, **kwargs)
 
 
@@ -516,8 +520,10 @@ class SQLAlchemyPluginTable(PluginTable):
                 row = conn.execute(select(self._table).where(self._table.c.id == record_id)).first()
             if not row:
                 return None
-            m = row._mapping if hasattr(row, "_mapping") else row
-            return json.loads(m["data"])
+            data_val = row._mapping["data"] if hasattr(row, "_mapping") else row[1]
+            raw = json.loads(data_val)
+            assert isinstance(raw, dict), "plugin data must be a JSON object"
+            return raw
 
         return await _run_in_thread(op)
 
@@ -531,8 +537,8 @@ class SQLAlchemyPluginTable(PluginTable):
                 row = conn.execute(select(self._table).where(self._table.c.id == record_id)).first()
                 if not row:
                     raise ValueError("record not found")
-                m = row._mapping if hasattr(row, "_mapping") else row
-                existing = json.loads(m["data"])
+                data_val = row._mapping["data"] if hasattr(row, "_mapping") else row[1]
+                existing = json.loads(data_val)
                 existing.update(data)
                 payload = existing
                 conn.execute(
@@ -540,6 +546,7 @@ class SQLAlchemyPluginTable(PluginTable):
                     .where(self._table.c.id == record_id)
                     .values(data=json.dumps(payload), updated_at=now)
                 )
+            assert isinstance(payload, dict), "payload must be dict"
             return payload
 
         return await _run_in_thread(op)

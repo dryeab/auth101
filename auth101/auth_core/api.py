@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, overload
 
 from .endpoint_registry import Route
 
@@ -99,6 +99,12 @@ class AuthResponse:
     status: int = 200
     body: Any = None  # dict -> JSON
     headers: dict[str, str] | list[tuple[str, str]] | None = None
+
+
+@overload
+def json_safe(obj: dict[str, Any]) -> dict[str, Any]: ...
+@overload
+def json_safe(obj: Any) -> Any: ...
 
 
 def json_safe(obj: Any) -> Any:

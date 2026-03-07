@@ -143,7 +143,7 @@ class CredentialAuth:
 def register_core_endpoints(auth: Auth101) -> None:
     """Register built-in credential endpoints."""
 
-    async def sign_up_email_handler(ctx: HookContext):
+    async def sign_up_email_handler(ctx: HookContext) -> AuthResponse:
         body = ctx.body or {}
         email = (body.get("email") or "").strip()
         password = body.get("password") or ""
@@ -167,7 +167,7 @@ def register_core_endpoints(auth: Auth101) -> None:
             ),
         )
 
-    async def sign_in_email_handler(ctx: HookContext):
+    async def sign_in_email_handler(ctx: HookContext) -> AuthResponse:
         body = ctx.body or {}
         email = (body.get("email") or "").strip()
         password = body.get("password") or ""
@@ -200,7 +200,7 @@ def register_core_endpoints(auth: Auth101) -> None:
             raise APIError.unauthorized("Invalid or expired token")
         return json_safe({"user": user})
 
-    async def refresh_handler(ctx: HookContext):
+    async def refresh_handler(ctx: HookContext) -> AuthResponse:
         refresh_token = None
         if ctx.headers:
             cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))

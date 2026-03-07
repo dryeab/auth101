@@ -51,7 +51,9 @@ def create_token(
     if jti is not None:
         payload["jti"] = jti
 
-    return jwt.encode(payload, secret_key, algorithm=algorithm)
+    out = jwt.encode(payload, secret_key, algorithm=algorithm)
+    assert isinstance(out, str), "jwt.encode must return str"
+    return out
 
 
 def create_access_token(
@@ -112,7 +114,9 @@ def verify_token(
         Decoded token payload if valid, None if invalid or expired
     """
     try:
-        return jwt.decode(token, secret_key, algorithms=[algorithm])
+        out = jwt.decode(token, secret_key, algorithms=[algorithm])
+        assert isinstance(out, dict), "jwt.decode must return dict"
+        return out
     except jwt.ExpiredSignatureError:
         return None
     except jwt.InvalidTokenError:

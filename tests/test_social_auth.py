@@ -16,7 +16,7 @@ def _unique_memory_url() -> str:
     return f"sqlite:///file:mem_{uuid.uuid4().hex}?mode=memory&cache=private"
 
 
-async def make_auth_with_social():
+async def make_auth_with_social() -> tuple[Auth101, SQLAlchemyAdapter]:
     """Auth101 with social_providers (google) and base_url set."""
     adapter = SQLAlchemyAdapter(_unique_memory_url())
     config = CoreConfig(
@@ -35,10 +35,10 @@ async def make_auth_with_social():
     return auth, adapter
 
 
-def test_sign_in_social_returns_authorize_url():
+def test_sign_in_social_returns_authorize_url() -> None:
     """GET /sign-in/social?provider=google returns url and state."""
 
-    async def run():
+    async def run() -> None:
         auth, _ = await make_auth_with_social()
         req = AuthRequest(
             method="GET",
@@ -56,10 +56,10 @@ def test_sign_in_social_returns_authorize_url():
     asyncio.run(run())
 
 
-def test_sign_in_social_unknown_provider_returns_400():
+def test_sign_in_social_unknown_provider_returns_400() -> None:
     """GET /sign-in/social?provider=unknown returns 400."""
 
-    async def run():
+    async def run() -> None:
         auth, _ = await make_auth_with_social()
         req = AuthRequest(
             method="GET",
@@ -73,10 +73,10 @@ def test_sign_in_social_unknown_provider_returns_400():
     asyncio.run(run())
 
 
-def test_sign_in_social_missing_provider_returns_400():
+def test_sign_in_social_missing_provider_returns_400() -> None:
     """GET /sign-in/social without provider returns 400."""
 
-    async def run():
+    async def run() -> None:
         auth, _ = await make_auth_with_social()
         req = AuthRequest(method="GET", path="/sign-in/social", query={})
         resp = await auth.handle_request(req)
@@ -85,10 +85,10 @@ def test_sign_in_social_missing_provider_returns_400():
     asyncio.run(run())
 
 
-def test_oauth_callback_exchanges_code_creates_user_and_redirects():
+def test_oauth_callback_exchanges_code_creates_user_and_redirects() -> None:
     """Full OAuth callback: mock token/userinfo, assert user created, 302 with cookies (no tokens in URL)."""
 
-    async def run():
+    async def run() -> None:
         auth, adapter = await make_auth_with_social()
         # 1) Get state
         req1 = AuthRequest(
@@ -101,14 +101,14 @@ def test_oauth_callback_exchanges_code_creates_user_and_redirects():
         state = resp1.body["state"]
 
         # 2) Mock HTTP to provider so exchange_code and get_user_info succeed
-        def fake_post_form(url: str, data: dict):
+        def fake_post_form(url: str, data: dict[str, str]) -> dict[str, str]:
             return {
                 "access_token": "mock-access-token",
                 "refresh_token": "mock-refresh-token",
                 "scope": "openid email profile",
             }
 
-        def fake_get_json(url: str, headers=None):
+        def fake_get_json(url: str, headers: dict[str, str] | None = None) -> dict[str, str]:
             return {
                 "id": "google-12345",
                 "email": "oauth-user@example.com",
@@ -167,10 +167,10 @@ def test_oauth_callback_exchanges_code_creates_user_and_redirects():
     asyncio.run(run())
 
 
-def test_oauth_callback_invalid_state_returns_400():
+def test_oauth_callback_invalid_state_returns_400() -> None:
     """Callback with wrong state returns 400."""
 
-    async def run():
+    async def run() -> None:
         auth, _ = await make_auth_with_social()
         req = AuthRequest(
             method="GET",
@@ -187,10 +187,10 @@ def test_oauth_callback_invalid_state_returns_400():
     asyncio.run(run())
 
 
-def test_oauth_callback_missing_code_or_state_returns_400():
+def test_oauth_callback_missing_code_or_state_returns_400() -> None:
     """Callback without code or state returns 400."""
 
-    async def run():
+    async def run() -> None:
         auth, _ = await make_auth_with_social()
         req = AuthRequest(
             method="GET",
