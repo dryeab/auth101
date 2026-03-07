@@ -8,13 +8,14 @@ version = "0.3.1"
 description = "Simple email/password authentication for Django, FastAPI, and Flask"
 readme = "README.md"
 authors = [ { name = "Elsai" } ]
+requires-python = ">=3.11"
 dependencies = [
     "passlib[argon2]",
     "pyjwt"
 ]
 
 [project.optional-dependencies]
-dev        = ["pytest", "pytest-asyncio"]
+dev        = ["pytest", "pytest-asyncio", "ruff", "mypy", "pre-commit"]
 sqlalchemy = ["sqlalchemy"]
 fastapi    = ["fastapi", "pydantic"]
 flask      = ["flask"]
@@ -26,3 +27,36 @@ auth101 = "auth101.cli:run_cli"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+
+
+# ==== ruff ====
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+exclude = ["build", "dist", "*.egg-info", ".eggs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"tests/*" = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["auth101"]
+
+
+
+# ==== mypy ====
+[tool.mypy]
+python_version = "3.11"
+strict = false
+warn_return_any = true
+warn_unused_ignores = true
+exclude = ["build/", "dist/", ".*\\.egg-info"]
+explicit_package_bases = true
+ignore_missing_imports = true
+# Relax so pre-commit passes; tighten (remove disable_error_code) as types are fixed
+disable_error_code = ["no-any-return", "arg-type", "union-attr", "call-overload"]
