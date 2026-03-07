@@ -9,8 +9,8 @@ All handlers and hooks print to stdout so you can see the execution flow.
 
 from __future__ import annotations
 
-from .base import Auth101Plugin
 from ..api import create_route
+from .base import Auth101Plugin
 
 # ---------------------------------------------------------------------------
 # Schema: plugin-owned tables (typed columns, optional disable_migration)
@@ -44,7 +44,9 @@ async def _demo_before_all(ctx):
 
 
 async def _demo_after_all(ctx):
-    print(f"[demo_plugin] AFTER (all): {ctx.method} {ctx.path} -> returned={ctx.context.get('returned')}")
+    print(
+        f"[demo_plugin] AFTER (all): {ctx.method} {ctx.path} -> returned={ctx.context.get('returned')}"
+    )
 
 
 def _only_demo_paths(ctx):

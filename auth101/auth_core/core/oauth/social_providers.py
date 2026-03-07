@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
 
 
 @dataclass(frozen=True)
@@ -12,7 +11,7 @@ class SocialProviderPreset:
     authorization_url: str
     token_url: str
     userinfo_url: str
-    scopes: Tuple[str, ...]
+    scopes: tuple[str, ...]
     userinfo_id_key: str = "id"
     userinfo_sub_key: str = "sub"
     userinfo_email_key: str = "email"

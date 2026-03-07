@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any, Literal, TypedDict
 
-
 # Field type: string, number, boolean, date
 PluginFieldType = Literal["string", "number", "boolean", "date"]
 
@@ -50,8 +49,7 @@ def normalize_plugin_schema(schema: dict[str, Any]) -> PluginSchemaDict:
             ft = field_def.get("type")
             if ft not in _VALID_FIELD_TYPES:
                 raise ValueError(
-                    f"field {field_name!r} type must be one of "
-                    f"{', '.join(_VALID_FIELD_TYPES)}"
+                    f"field {field_name!r} type must be one of {', '.join(_VALID_FIELD_TYPES)}"
                 )
             normalized: FieldDef = {
                 "type": ft,

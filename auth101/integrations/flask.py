@@ -19,13 +19,15 @@ if TYPE_CHECKING:
     from ..auth101 import Auth101
 
 
-def flask_router(auth: "Auth101") -> Any:
+def flask_router(auth: Auth101) -> Any:
     """Return a Flask Blueprint that forwards all requests under the mount path to Auth101."""
     try:
         from flask import Blueprint, request
         from flask import Response as FlaskResponse
     except ImportError as err:
-        raise ImportError("Flask is required for this integration. Install with: pip install flask") from err
+        raise ImportError(
+            "Flask is required for this integration. Install with: pip install flask"
+        ) from err
 
     from ..auth_core.api import AuthRequest
 

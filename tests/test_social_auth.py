@@ -6,11 +6,9 @@ import asyncio
 import uuid
 from unittest.mock import patch
 
-import pytest
-
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.auth_core.api import AuthRequest, COOKIE_ACCESS, COOKIE_REFRESH
+from auth101.auth_core.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
 from auth101.auth_core.config import CoreConfig
 
 
@@ -118,8 +116,16 @@ def test_oauth_callback_exchanges_code_creates_user_and_redirects():
                 "picture": "https://example.com/photo.jpg",
             }
 
-        with patch("auth101.auth_core.core.oauth.oauth_service._http_post_form", side_effect=fake_post_form), \
-             patch("auth101.auth_core.core.oauth.oauth_service._http_get_json", side_effect=fake_get_json):
+        with (
+            patch(
+                "auth101.auth_core.core.oauth.oauth_service._http_post_form",
+                side_effect=fake_post_form,
+            ),
+            patch(
+                "auth101.auth_core.core.oauth.oauth_service._http_get_json",
+                side_effect=fake_get_json,
+            ),
+        ):
             req2 = AuthRequest(
                 method="GET",
                 path="/oauth/callback/google",
@@ -132,7 +138,10 @@ def test_oauth_callback_exchanges_code_creates_user_and_redirects():
         header_names = [h[0] for h in resp2.headers]
         assert "Location" in header_names
         location = next(v for k, v in resp2.headers if k == "Location")
-        assert location == "http://localhost:3000/oauth/callback" or location == "http://localhost:3000/oauth/callback/"
+        assert (
+            location == "http://localhost:3000/oauth/callback"
+            or location == "http://localhost:3000/oauth/callback/"
+        )
         assert "access_token=" not in location
         assert "refresh_token=" not in location
         assert "expires_in=" not in location
@@ -170,7 +179,10 @@ def test_oauth_callback_invalid_state_returns_400():
         )
         resp = await auth.handle_request(req)
         assert resp.status == 400
-        assert "state" in resp.body.get("message", "").lower() or "invalid" in resp.body.get("message", "").lower()
+        assert (
+            "state" in resp.body.get("message", "").lower()
+            or "invalid" in resp.body.get("message", "").lower()
+        )
 
     asyncio.run(run())
 

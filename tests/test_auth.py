@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.auth_core.api import AuthRequest, create_route, COOKIE_ACCESS, COOKIE_REFRESH
+from auth101.auth_core.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest, create_route
 from auth101.auth_core.config import CoreConfig
 from auth101.auth_core.core.credential_auth.credential_auth import CredentialAuth
 from auth101.auth_core.plugins.base import Auth101Plugin
@@ -49,9 +49,7 @@ async def make_auth(database_url: str | None = None):
 def test_auth101_accepts_config():
     """Auth101 can be constructed with a CoreConfig (adapter is ready at construction)."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(
-        database=adapter, secret="test-secret-key-change-me-in-production"
-    )
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
     ca = auth.credential_auth
     assert ca is not None
@@ -61,9 +59,7 @@ def test_auth101_accepts_config():
 def test_credential_auth_returns_same_instance():
     """credential_auth() returns the same CredentialAuth instance."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(
-        database=adapter, secret="test-secret-key-change-me-in-production"
-    )
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
     ca1 = auth.credential_auth
     ca2 = auth.credential_auth
@@ -371,9 +367,7 @@ async def test_plugin_namespace_call_endpoint():
         id="my-plugin",
         endpoints={
             "hello": create_route("/my-plugin/hello", "GET", hello_handler),
-            "echo": create_route(
-                "/my-plugin/echo", "POST", lambda ctx: {"echo": ctx.body}
-            ),
+            "echo": create_route("/my-plugin/echo", "POST", lambda ctx: {"echo": ctx.body}),
         },
     )
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
@@ -394,9 +388,7 @@ async def test_plugin_namespace_call_endpoint():
 def test_plugin_namespace_unknown_plugin_raises():
     """Accessing a non-existent plugin via auth.plugins raises AttributeError."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(
-        database=adapter, secret="test-secret-key-change-me", plugins=[]
-    )
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[])
     auth = Auth101(config)
 
     with pytest.raises(AttributeError, match="No plugin with attribute name"):
@@ -405,13 +397,9 @@ def test_plugin_namespace_unknown_plugin_raises():
 
 def test_plugin_namespace_unknown_endpoint_raises():
     """Calling unknown endpoint on a plugin raises AttributeError."""
-    plugin = Auth101Plugin(
-        id="p", endpoints={"ok": create_route("/p/ok", "GET", lambda ctx: {})}
-    )
+    plugin = Auth101Plugin(id="p", endpoints={"ok": create_route("/p/ok", "GET", lambda ctx: {})})
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(
-        database=adapter, secret="test-secret-key-change-me", plugins=[plugin]
-    )
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
     auth = Auth101(config)
 
     with pytest.raises(AttributeError, match="has no endpoint"):
@@ -431,9 +419,7 @@ async def test_plugin_overrides_core_endpoint():
         },
     )
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
-    config = CoreConfig(
-        database=adapter, secret="test-secret-key-change-me", plugins=[plugin]
-    )
+    config = CoreConfig(database=adapter, secret="test-secret-key-change-me", plugins=[plugin])
     auth = Auth101(config)
 
     req = AuthRequest(
@@ -498,11 +484,9 @@ async def test_plugin_with_schema_creates_typed_table():
         secret="test-secret-key-change-me",
         plugins=[plugin],
     )
-    auth = Auth101(config)
+    Auth101(config)
     table = adapter.plugins.get_table("rate-limit-plugin", "rate_limit")
-    rec = await table.create(
-        {"key": "ip:127.0.0.1", "count": 5, "window_start": None}
-    )
+    rec = await table.create({"key": "ip:127.0.0.1", "count": 5, "window_start": None})
     assert "id" in rec
     assert rec["key"] == "ip:127.0.0.1"
     assert rec["count"] == 5
@@ -538,10 +522,11 @@ def test_plugin_schema_table_created_in_database():
             secret="test-secret-key-change-me",
             plugins=[plugin],
         )
-        auth = Auth101(config)
+        Auth101(config)
         return adapter
 
     import asyncio
+
     adapter = asyncio.run(run())
 
     # Expected physical table name (same as SQLAlchemyPluginDatabase._table_name)
@@ -549,20 +534,14 @@ def test_plugin_schema_table_created_in_database():
 
     with adapter._engine.connect() as conn:
         row = conn.execute(
-            text(
-                "SELECT name FROM sqlite_master "
-                "WHERE type='table' AND name=:name"
-            ),
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name=:name"),
             {"name": physical_name},
         ).first()
         assert row is not None, (
-            f"Table {physical_name!r} not found in database. "
-            "Plugin schema table was not created."
+            f"Table {physical_name!r} not found in database. Plugin schema table was not created."
         )
         # PRAGMA table_info doesn't support bound params; table name is from our code
-        pragma = conn.execute(
-            text(f"PRAGMA table_info({physical_name!r})")
-        ).fetchall()
+        pragma = conn.execute(text(f"PRAGMA table_info({physical_name!r})")).fetchall()
         # PRAGMA table_info returns (cid, name, type, notnull, dflt_value, pk)
         col_names = [p[1] for p in pragma]
         expected = {
@@ -574,8 +553,7 @@ def test_plugin_schema_table_created_in_database():
             "updated_at",
         }
         assert expected.issubset(set(col_names)), (
-            f"Table {physical_name} has columns {col_names}; "
-            f"expected at least {expected}"
+            f"Table {physical_name} has columns {col_names}; expected at least {expected}"
         )
 
 
@@ -588,7 +566,7 @@ async def test_plugin_without_schema_uses_json_table():
         secret="test-secret-key-change-me",
         plugins=[plugin],
     )
-    auth = Auth101(config)
+    Auth101(config)
     table = adapter.plugins.get_table("no-schema-plugin", "any_table")
     rec = await table.create({"foo": "bar", "n": 42})
     assert "id" in rec
@@ -615,7 +593,7 @@ async def test_plugin_schema_disable_migration_skips_creation():
         secret="test-secret-key-change-me",
         plugins=[plugin],
     )
-    auth = Auth101(config)
+    Auth101(config)
     # get_table for a skipped table falls back to generic JSON table
     table = adapter.plugins.get_table("no-migrate-plugin", "skipped_table")
     rec = await table.create({"name": "x"})

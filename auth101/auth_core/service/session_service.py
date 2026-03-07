@@ -11,7 +11,7 @@ Handles:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ...adapters.db.base import AuthDatabaseAdapter
@@ -55,7 +55,7 @@ class SessionService:
     # ------------------------------------------------------------------
 
     def _now(self) -> datetime:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
     async def _create_session_row(
         self,
@@ -177,16 +177,12 @@ class SessionService:
 
         Returns ``True`` if the token is valid and not expired, otherwise ``False``.
         """
-        payload = verify_access_token(
-            access_token, self._secret_key, algorithm=self._algorithm
-        )
+        payload = verify_access_token(access_token, self._secret_key, algorithm=self._algorithm)
         return payload is not None
 
     async def get_user_for_access_token(self, access_token: str) -> User | None:
         """Return the `User` for a valid access token, or None."""
-        payload = verify_access_token(
-            access_token, self._secret_key, algorithm=self._algorithm
-        )
+        payload = verify_access_token(access_token, self._secret_key, algorithm=self._algorithm)
         if not payload:
             return None
         user_id = payload.get("sub")
@@ -213,9 +209,7 @@ class SessionService:
         the token is invalid, the session is missing/expired, or the user no
         longer exists.
         """
-        payload = verify_refresh_token(
-            refresh_token, self._secret_key, algorithm=self._algorithm
-        )
+        payload = verify_refresh_token(refresh_token, self._secret_key, algorithm=self._algorithm)
         if not payload:
             return None
 
@@ -232,7 +226,7 @@ class SessionService:
         session_expires = session.expires_at
         # DB may return a naive datetime; treat it as UTC for comparison.
         if session_expires.tzinfo is None:
-            session_expires = session_expires.replace(tzinfo=timezone.utc)
+            session_expires = session_expires.replace(tzinfo=UTC)
         if session_expires < now:
             # Clean up expired session and treat as not found.
             await self._db.sessions.delete(jti)
@@ -263,9 +257,7 @@ class SessionService:
 
         Returns ``True`` if a session was found and deleted, otherwise ``False``.
         """
-        payload = verify_refresh_token(
-            refresh_token, self._secret_key, algorithm=self._algorithm
-        )
+        payload = verify_refresh_token(refresh_token, self._secret_key, algorithm=self._algorithm)
         if not payload:
             return False
 

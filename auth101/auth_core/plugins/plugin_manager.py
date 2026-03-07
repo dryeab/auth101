@@ -16,12 +16,12 @@ class PluginManager:
     def __init__(self) -> None:
         self.plugins: list[Auth101Plugin] = []
 
-    def load(self, auth: "Auth101", plugins: list[Auth101Plugin]) -> None:
+    def load(self, auth: Auth101, plugins: list[Auth101Plugin]) -> None:
         """Load all plugins into the auth instance."""
         for plugin in plugins:
             self._register(auth, plugin)
 
-    def _register(self, auth: "Auth101", plugin: Auth101Plugin) -> None:
+    def _register(self, auth: Auth101, plugin: Auth101Plugin) -> None:
         """Register a single plugin's endpoints, schema, and hooks."""
         for name, route in plugin.endpoints.items():
             auth.endpoint_registry.register_plugin_endpoint(name, route)

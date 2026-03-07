@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -13,12 +13,14 @@ from ...api import APIError
 from .social_providers import BUILTIN_SOCIAL_PROVIDERS, SocialProviderPreset
 
 
-def _userinfo_to_kwargs(preset: SocialProviderPreset, raw: Dict[str, Any]) -> Dict[str, Any]:
+def _userinfo_to_kwargs(preset: SocialProviderPreset, raw: dict[str, Any]) -> dict[str, Any]:
     """Map provider userinfo JSON to user fields."""
     sub = str(raw.get(preset.userinfo_sub_key) or raw.get(preset.userinfo_id_key) or "")
     email = (raw.get(preset.userinfo_email_key) or "").strip() if preset.userinfo_email_key else ""
     name = (raw.get(preset.userinfo_name_key) or "").strip() if preset.userinfo_name_key else ""
-    picture = (raw.get(preset.userinfo_picture_key) or "").strip() if preset.userinfo_picture_key else ""
+    picture = (
+        (raw.get(preset.userinfo_picture_key) or "").strip() if preset.userinfo_picture_key else ""
+    )
     if preset.provider_id == "discord" and not picture and raw.get("avatar"):
         aid = raw.get("id")
         av = raw.get("avatar")
@@ -35,7 +37,7 @@ def _userinfo_to_kwargs(preset: SocialProviderPreset, raw: Dict[str, Any]) -> Di
     }
 
 
-def _http_post_form(url: str, data: Dict[str, str]) -> Dict[str, Any]:
+def _http_post_form(url: str, data: dict[str, str]) -> dict[str, Any]:
     """Sync POST application/x-www-form-urlencoded; returns JSON."""
     body = urlencode(data).encode("utf-8")
     req = Request(url, data=body, method="POST")
@@ -45,7 +47,7 @@ def _http_post_form(url: str, data: Dict[str, str]) -> Dict[str, Any]:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def _http_get_json(url: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+def _http_get_json(url: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
     """Sync GET; returns JSON."""
     req = Request(url)
     if headers:
@@ -86,7 +88,7 @@ class OAuthService:
                 params[key] = value
         return f"{preset.authorization_url}?{urlencode(params)}"
 
-    def _get_provider(self, provider_id: str) -> tuple[SocialProviderPreset, Dict[str, str]]:
+    def _get_provider(self, provider_id: str) -> tuple[SocialProviderPreset, dict[str, str]]:
         preset = BUILTIN_SOCIAL_PROVIDERS.get(provider_id)
         if not preset:
             raise APIError.bad_request(
@@ -98,9 +100,7 @@ class OAuthService:
             raise APIError.bad_request(f"Provider {provider_id} not configured in social_providers")
         return preset, creds
 
-    async def exchange_code(
-        self, provider_id: str, code: str, redirect_uri: str
-    ) -> Dict[str, Any]:
+    async def exchange_code(self, provider_id: str, code: str, redirect_uri: str) -> dict[str, Any]:
         preset, creds = self._get_provider(provider_id)
         data = {
             "code": code,
@@ -110,16 +110,14 @@ class OAuthService:
             "client_secret": creds["client_secret"],
         }
         try:
-            result = await asyncio.to_thread(
-                _http_post_form, preset.token_url, data
-            )
+            result = await asyncio.to_thread(_http_post_form, preset.token_url, data)
         except Exception as e:
             raise APIError.unauthorized(f"Token exchange failed: {e!s}") from e
         if not result.get("access_token"):
             raise APIError.unauthorized("No access token from provider")
         return result
 
-    async def get_user_info(self, provider_id: str, access_token: str) -> Dict[str, Any]:
+    async def get_user_info(self, provider_id: str, access_token: str) -> dict[str, Any]:
         preset, _ = self._get_provider(provider_id)
         if not preset.userinfo_url:
             return {}
@@ -137,12 +135,12 @@ class OAuthService:
         self,
         provider_id: str,
         provider_user_id: str,
-        userinfo: Dict[str, Any],
-        tokens: Dict[str, Any],
+        userinfo: dict[str, Any],
+        tokens: dict[str, Any],
         *,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> dict[str, Any]:
         preset = BUILTIN_SOCIAL_PROVIDERS.get(provider_id)
         if not preset:
             raise APIError.bad_request(f"Unknown provider: {provider_id}")
@@ -167,16 +165,18 @@ class OAuthService:
                     email_verified=kwargs.get("email_verified", True),
                 )
             now = datetime.utcnow()
-            await self._db.accounts.link({
-                "account_id": provider_user_id,
-                "provider_id": provider_id,
-                "user_id": user.id,
-                "access_token": tokens.get("access_token"),
-                "refresh_token": tokens.get("refresh_token"),
-                "scope": tokens.get("scope"),
-                "created_at": now,
-                "updated_at": now,
-            })
+            await self._db.accounts.link(
+                {
+                    "account_id": provider_user_id,
+                    "provider_id": provider_id,
+                    "user_id": user.id,
+                    "access_token": tokens.get("access_token"),
+                    "refresh_token": tokens.get("refresh_token"),
+                    "scope": tokens.get("scope"),
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
         session_data = await self._session_service.create_session(
             user, ip_address=ip_address, user_agent=user_agent
         )

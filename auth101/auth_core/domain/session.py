@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 
 @dataclass
@@ -13,7 +12,7 @@ class Session:
     token: str  # unique session token (same as jti for refresh flow)
     expires_at: datetime
     user_id: str
-    ip_address: Optional[str] = None
-    user_agent: Optional[str] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    ip_address: str | None = None
+    user_agent: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None

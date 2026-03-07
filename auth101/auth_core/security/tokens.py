@@ -2,11 +2,13 @@
 
 Provides access and refresh token types for session-based auth.
 """
+
 from __future__ import annotations
 
-import jwt
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
+
+import jwt
 
 TOKEN_TYPE_ACCESS = "access"
 TOKEN_TYPE_REFRESH = "refresh"
@@ -35,7 +37,7 @@ def create_token(
     Returns:
         Encoded JWT token string
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expiration = now + timedelta(minutes=expires_in_minutes)
 
     payload: dict[str, Any] = {

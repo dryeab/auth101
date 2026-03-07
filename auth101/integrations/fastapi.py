@@ -11,19 +11,21 @@ Usage:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ..auth101 import Auth101
 
 
-def fastapi_router(auth: "Auth101") -> Any:
+def fastapi_router(auth: Auth101) -> Any:
     """Return a FastAPI APIRouter that forwards all requests under the mount path to Auth101."""
     try:
         from fastapi import APIRouter, Request
         from fastapi.responses import JSONResponse
     except ImportError as err:
-        raise ImportError("FastAPI is required for this integration. Install with: pip install fastapi") from err
+        raise ImportError(
+            "FastAPI is required for this integration. Install with: pip install fastapi"
+        ) from err
 
     from ..auth_core.api import AuthRequest
 
@@ -33,14 +35,16 @@ def fastapi_router(auth: "Auth101") -> Any:
         raw_path = path.lstrip("/") if path.startswith("/") else path
         auth_path = "/" + raw_path if raw_path else "/"
 
-        body: Optional[Dict[str, Any]] = None
-        if request.method in ("POST", "PUT", "PATCH") and request.headers.get("content-type", "").strip().lower().startswith("application/json"):
+        body: dict[str, Any] | None = None
+        if request.method in ("POST", "PUT", "PATCH") and request.headers.get(
+            "content-type", ""
+        ).strip().lower().startswith("application/json"):
             try:
                 body = await request.json()
             except Exception:
                 body = {}
 
-        headers_dict: Dict[str, str] = {}
+        headers_dict: dict[str, str] = {}
         for k, v in request.headers.items():
             if k.lower() not in ("host", "content-length"):
                 headers_dict[k] = v
@@ -56,6 +60,7 @@ def fastapi_router(auth: "Auth101") -> Any:
         response = await auth.handle_request(auth_request)
         if response.status == 302 and response.headers and response.headers.get("Location"):
             from fastapi.responses import RedirectResponse
+
             return RedirectResponse(url=response.headers["Location"], status_code=302)
         return JSONResponse(
             content=response.body if response.body is not None else {},

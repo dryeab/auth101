@@ -5,9 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
-from dataclasses import asdict
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -93,9 +92,7 @@ def _build_account_table(metadata: MetaData, table_name: str = "accounts") -> Ta
     )
 
 
-def _build_verification_table(
-    metadata: MetaData, table_name: str = "verifications"
-) -> Table:
+def _build_verification_table(metadata: MetaData, table_name: str = "verifications") -> Table:
     return Table(
         table_name,
         metadata,
@@ -125,7 +122,7 @@ def _build_plugin_table(metadata: MetaData, table_name: str) -> Table:
 
 
 def _build_plugin_table_from_schema(
-    metadata: MetaData, table_name: str, table_def: Dict[str, Any]
+    metadata: MetaData, table_name: str, table_def: dict[str, Any]
 ) -> Table:
     """Build a SQLAlchemy Table from a plugin schema table definition."""
     cols = [Column("id", String(36), primary_key=True)]
@@ -180,7 +177,7 @@ class SQLAlchemyUserRepository(UserRepository):
             extra={},
         )
 
-    async def create(self, data: Dict[str, Any]) -> User:
+    async def create(self, data: dict[str, Any]) -> User:
         def op() -> User:
             now = datetime.utcnow()
             user_id = data.get("id") or str(uuid.uuid4())
@@ -201,38 +198,32 @@ class SQLAlchemyUserRepository(UserRepository):
                 if existing:
                     raise ValueError("user already exists")
                 conn.execute(insert(self._table).values(**values))
-                row = conn.execute(
-                    select(self._table).where(self._table.c.id == user_id)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.id == user_id)).first()
             return self._row_to_user(row)
 
         return await _run_in_thread(op)
 
-    async def get_by_id(self, user_id: str) -> Optional[User]:
-        def op() -> Optional[User]:
+    async def get_by_id(self, user_id: str) -> User | None:
+        def op() -> User | None:
             with self._engine.begin() as conn:
-                row = conn.execute(
-                    select(self._table).where(self._table.c.id == user_id)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.id == user_id)).first()
             if not row:
                 return None
             return self._row_to_user(row)
 
         return await _run_in_thread(op)
 
-    async def get_by_email(self, email: str) -> Optional[User]:
-        def op() -> Optional[User]:
+    async def get_by_email(self, email: str) -> User | None:
+        def op() -> User | None:
             with self._engine.begin() as conn:
-                row = conn.execute(
-                    select(self._table).where(self._table.c.email == email)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.email == email)).first()
             if not row:
                 return None
             return self._row_to_user(row)
 
         return await _run_in_thread(op)
 
-    async def update(self, user_id: str, data: Dict[str, Any]) -> User:
+    async def update(self, user_id: str, data: dict[str, Any]) -> User:
         def op() -> User:
             now = datetime.utcnow()
             with self._engine.begin() as conn:
@@ -250,9 +241,7 @@ class SQLAlchemyUserRepository(UserRepository):
                         }
                     )
                 )
-                row = conn.execute(
-                    select(self._table).where(self._table.c.id == user_id)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.id == user_id)).first()
             if not row:
                 raise ValueError("user not found")
             return self._row_to_user(row)
@@ -266,9 +255,7 @@ class SQLAlchemyUserRepository(UserRepository):
 
 
 class SQLAlchemySessionRepository(SessionRepository):
-    def __init__(
-        self, engine: Engine, metadata: MetaData, table_name: str = "sessions"
-    ):
+    def __init__(self, engine: Engine, metadata: MetaData, table_name: str = "sessions"):
         self._engine = engine
         self._metadata = metadata
         self._table = _build_session_table(metadata, table_name)
@@ -287,7 +274,7 @@ class SQLAlchemySessionRepository(SessionRepository):
             updated_at=m.get("updated_at"),
         )
 
-    async def create(self, data: Dict[str, Any]) -> Session:
+    async def create(self, data: dict[str, Any]) -> Session:
         def op() -> Session:
             now = datetime.utcnow()
             session_id = data.get("id") or str(uuid.uuid4())
@@ -310,8 +297,8 @@ class SQLAlchemySessionRepository(SessionRepository):
 
         return await _run_in_thread(op)
 
-    async def get(self, session_id: str) -> Optional[Session]:
-        def op() -> Optional[Session]:
+    async def get(self, session_id: str) -> Session | None:
+        def op() -> Session | None:
             with self._engine.begin() as conn:
                 row = conn.execute(
                     select(self._table).where(self._table.c.id == session_id)
@@ -332,9 +319,7 @@ class SQLAlchemySessionRepository(SessionRepository):
     async def delete_user_sessions(self, user_id: str) -> None:
         def op() -> None:
             with self._engine.begin() as conn:
-                conn.execute(
-                    delete(self._table).where(self._table.c.user_id == user_id)
-                )
+                conn.execute(delete(self._table).where(self._table.c.user_id == user_id))
 
         await _run_in_thread(op)
 
@@ -345,9 +330,7 @@ class SQLAlchemySessionRepository(SessionRepository):
 
 
 class SQLAlchemyAccountRepository(AccountRepository):
-    def __init__(
-        self, engine: Engine, metadata: MetaData, table_name: str = "accounts"
-    ):
+    def __init__(self, engine: Engine, metadata: MetaData, table_name: str = "accounts"):
         self._engine = engine
         self._metadata = metadata
         self._table = _build_account_table(metadata, table_name)
@@ -371,7 +354,7 @@ class SQLAlchemyAccountRepository(AccountRepository):
             updated_at=m.get("updated_at"),
         )
 
-    async def link(self, data: Dict[str, Any]) -> Account:
+    async def link(self, data: dict[str, Any]) -> Account:
         def op() -> Account:
             now = datetime.utcnow()
             account_id = data.get("id") or str(uuid.uuid4())
@@ -399,8 +382,8 @@ class SQLAlchemyAccountRepository(AccountRepository):
 
         return await _run_in_thread(op)
 
-    async def get(self, provider: str, provider_account_id: str) -> Optional[Account]:
-        def op() -> Optional[Account]:
+    async def get(self, provider: str, provider_account_id: str) -> Account | None:
+        def op() -> Account | None:
             with self._engine.begin() as conn:
                 row = conn.execute(
                     select(self._table).where(
@@ -414,8 +397,8 @@ class SQLAlchemyAccountRepository(AccountRepository):
 
         return await _run_in_thread(op)
 
-    async def get_user_accounts(self, user_id: str) -> List[Account]:
-        def op() -> List[Account]:
+    async def get_user_accounts(self, user_id: str) -> list[Account]:
+        def op() -> list[Account]:
             with self._engine.begin() as conn:
                 rows = conn.execute(
                     select(self._table).where(self._table.c.user_id == user_id)
@@ -431,9 +414,7 @@ class SQLAlchemyAccountRepository(AccountRepository):
 
 
 class SQLAlchemyTokenRepository(TokenRepository):
-    def __init__(
-        self, engine: Engine, metadata: MetaData, table_name: str = "verifications"
-    ):
+    def __init__(self, engine: Engine, metadata: MetaData, table_name: str = "verifications"):
         self._engine = engine
         self._metadata = metadata
         self._table = _build_verification_table(metadata, table_name)
@@ -450,7 +431,7 @@ class SQLAlchemyTokenRepository(TokenRepository):
             updated_at=m.get("updated_at"),
         )
 
-    async def create(self, data: Dict[str, Any]) -> Verification:
+    async def create(self, data: dict[str, Any]) -> Verification:
         def op() -> Verification:
             now = datetime.utcnow()
             verification_id = data.get("id") or str(uuid.uuid4())
@@ -471,8 +452,8 @@ class SQLAlchemyTokenRepository(TokenRepository):
 
         return await _run_in_thread(op)
 
-    async def use(self, identifier: str, token: str) -> Optional[Verification]:
-        def op() -> Optional[Verification]:
+    async def use(self, identifier: str, token: str) -> Verification | None:
+        def op() -> Verification | None:
             with self._engine.begin() as conn:
                 row = conn.execute(
                     select(self._table).where(
@@ -485,13 +466,9 @@ class SQLAlchemyTokenRepository(TokenRepository):
                 verification = self._row_to_verification(row)
                 if verification.expires_at < datetime.utcnow():
                     # Expired; delete and return None
-                    conn.execute(
-                        delete(self._table).where(self._table.c.id == verification.id)
-                    )
+                    conn.execute(delete(self._table).where(self._table.c.id == verification.id))
                     return None
-                conn.execute(
-                    delete(self._table).where(self._table.c.id == verification.id)
-                )
+                conn.execute(delete(self._table).where(self._table.c.id == verification.id))
             return verification
 
         return await _run_in_thread(op)
@@ -511,8 +488,8 @@ class SQLAlchemyPluginTable(PluginTable):
         self._table = _build_plugin_table(metadata, table_name)
         self._table.create(self._engine, checkfirst=True)
 
-    async def create(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        def op() -> Dict[str, Any]:
+    async def create(self, data: dict[str, Any]) -> dict[str, Any]:
+        def op() -> dict[str, Any]:
             now = datetime.utcnow()
             record_id = data.get("id") or str(uuid.uuid4())
             payload = dict(data)
@@ -530,15 +507,13 @@ class SQLAlchemyPluginTable(PluginTable):
 
         return await _run_in_thread(op)
 
-    async def find(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        def op() -> Optional[Dict[str, Any]]:
+    async def find(self, query: dict[str, Any]) -> dict[str, Any] | None:
+        def op() -> dict[str, Any] | None:
             record_id = query.get("id")
             if record_id is None:
                 return None
             with self._engine.begin() as conn:
-                row = conn.execute(
-                    select(self._table).where(self._table.c.id == record_id)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.id == record_id)).first()
             if not row:
                 return None
             m = row._mapping if hasattr(row, "_mapping") else row
@@ -546,20 +521,14 @@ class SQLAlchemyPluginTable(PluginTable):
 
         return await _run_in_thread(op)
 
-    async def update(
-        self, query: Dict[str, Any], data: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        def op() -> Dict[str, Any]:
+    async def update(self, query: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+        def op() -> dict[str, Any]:
             record_id = query.get("id")
             if record_id is None:
-                raise ValueError(
-                    "only id-based queries are supported for plugin tables"
-                )
+                raise ValueError("only id-based queries are supported for plugin tables")
             now = datetime.utcnow()
             with self._engine.begin() as conn:
-                row = conn.execute(
-                    select(self._table).where(self._table.c.id == record_id)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.id == record_id)).first()
                 if not row:
                     raise ValueError("record not found")
                 m = row._mapping if hasattr(row, "_mapping") else row
@@ -575,7 +544,7 @@ class SQLAlchemyPluginTable(PluginTable):
 
         return await _run_in_thread(op)
 
-    async def delete(self, query: Dict[str, Any]) -> None:
+    async def delete(self, query: dict[str, Any]) -> None:
         def op() -> None:
             record_id = query.get("id")
             if record_id is None:
@@ -594,7 +563,7 @@ class SQLAlchemyPluginTableTyped(PluginTable):
         self._table = table
         self._table.create(self._engine, checkfirst=True)
 
-    def _row_to_dict(self, row: Any) -> Dict[str, Any]:
+    def _row_to_dict(self, row: Any) -> dict[str, Any]:
         m = row._mapping if hasattr(row, "_mapping") else row
         out = dict(m)
         for k in ("created_at", "updated_at"):
@@ -602,8 +571,8 @@ class SQLAlchemyPluginTableTyped(PluginTable):
                 out[k] = out[k]  # keep as datetime for now; caller can serialize
         return out
 
-    async def create(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        def op() -> Dict[str, Any]:
+    async def create(self, data: dict[str, Any]) -> dict[str, Any]:
+        def op() -> dict[str, Any]:
             now = datetime.utcnow()
             record_id = data.get("id") or str(uuid.uuid4())
             values = {"id": record_id, "created_at": now, "updated_at": now}
@@ -623,30 +592,24 @@ class SQLAlchemyPluginTableTyped(PluginTable):
 
         return await _run_in_thread(op)
 
-    async def find(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        def op() -> Optional[Dict[str, Any]]:
+    async def find(self, query: dict[str, Any]) -> dict[str, Any] | None:
+        def op() -> dict[str, Any] | None:
             record_id = query.get("id")
             if record_id is None:
                 return None
             with self._engine.begin() as conn:
-                row = conn.execute(
-                    select(self._table).where(self._table.c.id == record_id)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.id == record_id)).first()
             if not row:
                 return None
             return self._row_to_dict(row)
 
         return await _run_in_thread(op)
 
-    async def update(
-        self, query: Dict[str, Any], data: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        def op() -> Dict[str, Any]:
+    async def update(self, query: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+        def op() -> dict[str, Any]:
             record_id = query.get("id")
             if record_id is None:
-                raise ValueError(
-                    "only id-based queries are supported for plugin tables"
-                )
+                raise ValueError("only id-based queries are supported for plugin tables")
             now = datetime.utcnow()
             update_vals = {"updated_at": now}
             for col in self._table.c:
@@ -656,20 +619,16 @@ class SQLAlchemyPluginTableTyped(PluginTable):
                     update_vals[col.name] = data[col.name]
             with self._engine.begin() as conn:
                 conn.execute(
-                    update(self._table)
-                    .where(self._table.c.id == record_id)
-                    .values(**update_vals)
+                    update(self._table).where(self._table.c.id == record_id).values(**update_vals)
                 )
-                row = conn.execute(
-                    select(self._table).where(self._table.c.id == record_id)
-                ).first()
+                row = conn.execute(select(self._table).where(self._table.c.id == record_id)).first()
             if not row:
                 raise ValueError("record not found")
             return self._row_to_dict(row)
 
         return await _run_in_thread(op)
 
-    async def delete(self, query: Dict[str, Any]) -> None:
+    async def delete(self, query: dict[str, Any]) -> None:
         def op() -> None:
             record_id = query.get("id")
             if record_id is None:
@@ -685,8 +644,8 @@ class SQLAlchemyPluginDatabase(PluginDatabase):
         self._engine = engine
         self._metadata = metadata
         self._prefix = prefix
-        self._tables: Dict[str, SQLAlchemyPluginTable] = {}
-        self._typed_tables: Dict[str, Table] = {}
+        self._tables: dict[str, SQLAlchemyPluginTable] = {}
+        self._typed_tables: dict[str, Table] = {}
 
     def _table_key(self, plugin_name: str, table_name: str) -> str:
         return f"{plugin_name}:{table_name}"
@@ -696,7 +655,7 @@ class SQLAlchemyPluginDatabase(PluginDatabase):
         safe_table = table_name.replace(" ", "_")
         return f"{self._prefix}{safe_plugin}_{safe_table}"
 
-    def apply_plugin_schemas(self, plugin_schemas: Dict[str, Any]) -> None:
+    def apply_plugin_schemas(self, plugin_schemas: dict[str, Any]) -> None:
         for plugin_id, schema in plugin_schemas.items():
             try:
                 normalized = normalize_plugin_schema(schema)
@@ -707,9 +666,7 @@ class SQLAlchemyPluginDatabase(PluginDatabase):
                     continue
                 key = self._table_key(plugin_id, table_name)
                 physical_name = self._table_name(plugin_id, table_name)
-                table = _build_plugin_table_from_schema(
-                    self._metadata, physical_name, table_def
-                )
+                table = _build_plugin_table_from_schema(self._metadata, physical_name, table_def)
                 table.create(self._engine, checkfirst=True)
                 self._typed_tables[key] = table
 
@@ -719,9 +676,7 @@ class SQLAlchemyPluginDatabase(PluginDatabase):
             return SQLAlchemyPluginTableTyped(self._engine, self._typed_tables[key])
         if key not in self._tables:
             physical_name = self._table_name(plugin_name, table_name)
-            self._tables[key] = SQLAlchemyPluginTable(
-                self._engine, self._metadata, physical_name
-            )
+            self._tables[key] = SQLAlchemyPluginTable(self._engine, self._metadata, physical_name)
         return self._tables[key]
 
 
@@ -748,21 +703,15 @@ class SQLAlchemyAdapter(AuthDatabaseAdapter):
     ) -> None:
         try:
             self._engine = create_engine(database_url, future=True)
-        except ImportError:  # pragma: no cover - import error path
-            raise ImportError("SQLAlchemy is required: pip install sqlalchemy")
+        except ImportError as err:  # pragma: no cover - import error path
+            raise ImportError("SQLAlchemy is required: pip install sqlalchemy") from err
 
         self._metadata = MetaData()
 
         self.users = SQLAlchemyUserRepository(self._engine, self._metadata, user_table)
-        self.sessions = SQLAlchemySessionRepository(
-            self._engine, self._metadata, session_table
-        )
-        self.accounts = SQLAlchemyAccountRepository(
-            self._engine, self._metadata, account_table
-        )
-        self.tokens = SQLAlchemyTokenRepository(
-            self._engine, self._metadata, verification_table
-        )
+        self.sessions = SQLAlchemySessionRepository(self._engine, self._metadata, session_table)
+        self.accounts = SQLAlchemyAccountRepository(self._engine, self._metadata, account_table)
+        self.tokens = SQLAlchemyTokenRepository(self._engine, self._metadata, verification_table)
         self.plugins = SQLAlchemyPluginDatabase(self._engine, self._metadata)
 
         self._metadata.create_all(self._engine)

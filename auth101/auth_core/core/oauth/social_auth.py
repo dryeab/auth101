@@ -5,15 +5,16 @@ from __future__ import annotations
 import secrets
 
 from ...api import APIError, AuthResponse, create_route, json_safe, session_cookie_headers
-from .oauth_state import consume_state, set_state
 from .oauth_service import OAuthService
+from .oauth_state import consume_state, set_state
 
 if False:
-    from .hooks.context import HookContext
     from auth101.auth101 import Auth101
 
+    from .hooks.context import HookContext
 
-def register_social_endpoints(auth: "Auth101") -> None:
+
+def register_social_endpoints(auth: Auth101) -> None:
     """Register /sign-in/social and /oauth/callback/<provider> when config.social_providers is set."""
     config = auth.config
     social = getattr(config, "social_providers", None) or {}
@@ -29,11 +30,16 @@ def register_social_endpoints(auth: "Auth101") -> None:
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")
     frontend_default = getattr(config, "frontend_callback_default", "") or ""
 
-    async def sign_in_social_handler(ctx: "HookContext") -> dict:
+    async def sign_in_social_handler(ctx: HookContext) -> dict:
         body = (ctx.body or {}) if ctx.method == "POST" else {}
         query = ctx.query or {}
         provider = (body.get("provider") or query.get("provider") or "").strip()
-        frontend_callback = (body.get("frontend_callback") or query.get("frontend_callback") or frontend_default or "").strip()
+        frontend_callback = (
+            body.get("frontend_callback")
+            or query.get("frontend_callback")
+            or frontend_default
+            or ""
+        ).strip()
         if not provider:
             raise APIError.bad_request("provider required")
         if not base_url:
@@ -46,7 +52,7 @@ def register_social_endpoints(auth: "Auth101") -> None:
         return json_safe({"url": url, "state": state, "frontend_callback": frontend_callback})
 
     def make_callback_handler(provider_id: str):
-        async def handler(ctx: "HookContext"):
+        async def handler(ctx: HookContext):
             query = ctx.query or {}
             code = query.get("code")
             state = query.get("state")
@@ -64,7 +70,10 @@ def register_social_endpoints(auth: "Auth101") -> None:
             if not provider_user_id:
                 raise APIError.bad_request("No provider user id")
             result = await oauth_service.get_or_create_user_and_session(
-                provider_id, provider_user_id, userinfo, tokens,
+                provider_id,
+                provider_user_id,
+                userinfo,
+                tokens,
                 ip_address=ctx.headers.get("x-forwarded-for") if ctx.headers else None,
                 user_agent=ctx.headers.get("user-agent") if ctx.headers else None,
             )
@@ -72,8 +81,11 @@ def register_social_endpoints(auth: "Auth101") -> None:
             redirect_url = frontend_callback or "/"
             at = result.get("access_token")
             rt = result.get("refresh_token")
-            headers_list = [("Location", redirect_url)] + session_cookie_headers(at, rt or "", config)
+            headers_list = [("Location", redirect_url)] + session_cookie_headers(
+                at, rt or "", config
+            )
             return AuthResponse(status=302, headers=headers_list, body=None)
+
         return handler
 
     auth.endpoint_registry.register_plugin_endpoint(
@@ -85,5 +97,7 @@ def register_social_endpoints(auth: "Auth101") -> None:
     for provider_id in social:
         auth.endpoint_registry.register_plugin_endpoint(
             f"oauth_callback_{provider_id}",
-            create_route(f"/oauth/callback/{provider_id}", "GET", make_callback_handler(provider_id)),
+            create_route(
+                f"/oauth/callback/{provider_id}", "GET", make_callback_handler(provider_id)
+            ),
         )

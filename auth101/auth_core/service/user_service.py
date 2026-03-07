@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from ...adapters.db.base import AuthDatabaseAdapter
@@ -46,9 +46,7 @@ class UserService:
     def _hash_password(self, password: str) -> str:
         return hash_password(password)
 
-    async def _get_credential_account_for_user(
-        self, user_id: str
-    ) -> Account | None:
+    async def _get_credential_account_for_user(self, user_id: str) -> Account | None:
         accounts = await self._db.accounts.get_user_accounts(user_id)
         for account in accounts:
             if account.provider_id == self._credential_provider_id:
@@ -62,7 +60,7 @@ class UserService:
         email: str,
         password: str,
     ) -> Account:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         password_hash = self._hash_password(password)
         account_data: dict[str, Any] = {
             "account_id": email,
@@ -97,7 +95,7 @@ class UserService:
         if existing is not None:
             raise ValueError("user with this email already exists")
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         user_payload: dict[str, Any] = {
             "email": normalised_email,
             "name": name or "",

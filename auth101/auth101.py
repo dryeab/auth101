@@ -8,25 +8,25 @@ from __future__ import annotations
 
 from typing import Any
 
+from .auth_core.api import (
+    APIError,
+    AuthRequest,
+    AuthResponse,
+    json_safe,
+)
 from .auth_core.config import CoreConfig, create_credential_auth
-from .auth_core.hooks.hook_manager import HookManager
-from .auth_core.hooks.context import HookContext
+from .auth_core.core.credential_auth.credential_auth import register_core_endpoints
+from .auth_core.core.oauth.social_auth import register_social_endpoints
 from .auth_core.endpoint_registry import EndpointRegistry
+from .auth_core.hooks.context import HookContext
+from .auth_core.hooks.hook_manager import HookManager
 from .auth_core.plugins.base import Auth101Plugin
 from .auth_core.plugins.plugin_manager import PluginManager
 from .auth_core.plugins.plugin_namespace import (
     PluginNamespaceContainer,
     plugin_id_to_attr,
 )
-from .auth_core.api import (
-    AuthRequest,
-    AuthResponse,
-    APIError,
-    json_safe,
-)
 from .auth_core.plugins.schema import PluginSchemaManager
-from .auth_core.core.credential_auth.credential_auth import register_core_endpoints
-from .auth_core.core.oauth.social_auth import register_social_endpoints
 
 
 class Auth101:
@@ -54,7 +54,11 @@ class Auth101:
         self.plugin_manager.load(self, config.plugins)
 
         # Apply plugin schemas so adapters can create typed tables (if adapter has plugins)
-        if self.schema_manager.schemas and hasattr(config.database, "plugins") and config.database.plugins:
+        if (
+            self.schema_manager.schemas
+            and hasattr(config.database, "plugins")
+            and config.database.plugins
+        ):
             config.database.plugins.apply_plugin_schemas(self.schema_manager.schemas)
 
         # Server-side plugin API: auth.plugins.<plugin_attr>.<endpoint_name>(body=..., ...)
@@ -63,16 +67,19 @@ class Auth101:
     def fastapi_router(self) -> Any:
         """Return a FastAPI APIRouter for this Auth101 instance. Mount with include_router(..., prefix='/auth', tags=['auth'])."""
         from .integrations.fastapi import fastapi_router as _fastapi_router
+
         return _fastapi_router(self)
 
     def flask_router(self) -> Any:
         """Return a Flask Blueprint for this Auth101 instance. Mount with register_blueprint(..., url_prefix='/auth')."""
         from .integrations.flask import flask_router as _flask_router
+
         return _flask_router(self)
 
     def django_urlpatterns(self) -> Any:
         """Return Django urlpatterns for this Auth101 instance. Mount with path('auth/', include(auth.django_urlpatterns()))."""
         from .integrations.django import django_urlpatterns as _django_urlpatterns
+
         return _django_urlpatterns(self)
 
     def _build_plugin_namespace(self) -> PluginNamespaceContainer:

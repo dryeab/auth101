@@ -1,30 +1,28 @@
 from abc import ABC, abstractmethod
-from typing import Optional, Dict, Any, List
+from typing import Any
 
-from ...auth_core.domain import User, Session, Account, Verification
-
-
+from ...auth_core.domain import Account, Session, User, Verification
 
 # -----------------------------
 # User Repository
 # -----------------------------
 
+
 class UserRepository(ABC):
-
     @abstractmethod
-    async def create(self, data: Dict[str, Any]) -> User:
+    async def create(self, data: dict[str, Any]) -> User:
         pass
 
     @abstractmethod
-    async def get_by_id(self, user_id: str) -> Optional[User]:
+    async def get_by_id(self, user_id: str) -> User | None:
         pass
 
     @abstractmethod
-    async def get_by_email(self, email: str) -> Optional[User]:
+    async def get_by_email(self, email: str) -> User | None:
         pass
 
     @abstractmethod
-    async def update(self, user_id: str, data: Dict[str, Any]) -> User:
+    async def update(self, user_id: str, data: dict[str, Any]) -> User:
         pass
 
 
@@ -32,14 +30,14 @@ class UserRepository(ABC):
 # Session Repository
 # -----------------------------
 
-class SessionRepository(ABC):
 
+class SessionRepository(ABC):
     @abstractmethod
-    async def create(self, data: Dict[str, Any]) -> Session:
+    async def create(self, data: dict[str, Any]) -> Session:
         pass
 
     @abstractmethod
-    async def get(self, session_id: str) -> Optional[Session]:
+    async def get(self, session_id: str) -> Session | None:
         pass
 
     @abstractmethod
@@ -55,18 +53,18 @@ class SessionRepository(ABC):
 # Account Repository
 # -----------------------------
 
+
 class AccountRepository(ABC):
-
     @abstractmethod
-    async def link(self, data: Dict[str, Any]) -> Account:
+    async def link(self, data: dict[str, Any]) -> Account:
         pass
 
     @abstractmethod
-    async def get(self, provider: str, provider_account_id: str) -> Optional[Account]:
+    async def get(self, provider: str, provider_account_id: str) -> Account | None:
         pass
 
     @abstractmethod
-    async def get_user_accounts(self, user_id: str) -> List[Account]:
+    async def get_user_accounts(self, user_id: str) -> list[Account]:
         pass
 
 
@@ -74,14 +72,14 @@ class AccountRepository(ABC):
 # Token Repository
 # -----------------------------
 
-class TokenRepository(ABC):
 
+class TokenRepository(ABC):
     @abstractmethod
-    async def create(self, data: Dict[str, Any]) -> Verification:
+    async def create(self, data: dict[str, Any]) -> Verification:
         pass
 
     @abstractmethod
-    async def use(self, identifier: str, token: str) -> Optional[Verification]:
+    async def use(self, identifier: str, token: str) -> Verification | None:
         pass
 
 
@@ -89,25 +87,26 @@ class TokenRepository(ABC):
 # Plugin Table Interface
 # -----------------------------
 
+
 class PluginTable(ABC):
     """
     Plugins only get access to their own tables.
     """
 
     @abstractmethod
-    async def create(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create(self, data: dict[str, Any]) -> dict[str, Any]:
         pass
 
     @abstractmethod
-    async def find(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    async def find(self, query: dict[str, Any]) -> dict[str, Any] | None:
         pass
 
     @abstractmethod
-    async def update(self, query: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+    async def update(self, query: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
         pass
 
     @abstractmethod
-    async def delete(self, query: Dict[str, Any]) -> None:
+    async def delete(self, query: dict[str, Any]) -> None:
         pass
 
 
@@ -115,8 +114,8 @@ class PluginTable(ABC):
 # Plugin DB Registry
 # -----------------------------
 
-class PluginDatabase(ABC):
 
+class PluginDatabase(ABC):
     @abstractmethod
     def get_table(self, plugin_name: str, table_name: str) -> PluginTable:
         """
@@ -125,18 +124,19 @@ class PluginDatabase(ABC):
         """
         pass
 
-    def apply_plugin_schemas(self, plugin_schemas: Dict[str, Any]) -> None:
+    def apply_plugin_schemas(self, plugin_schemas: dict[str, Any]) -> None:
         """
         Optional: create/migrate tables from plugin schemas.
         plugin_schemas: { plugin_id: { table_name: { fields: {...}, ... } } }.
         Default no-op; adapters that support plugin schemas override this.
         """
-        pass
+        _ = plugin_schemas  # no-op for adapters that don't support plugin schemas
 
 
 # -----------------------------
 # Main Adapter Interface
 # -----------------------------
+
 
 class AuthDatabaseAdapter(ABC):
     """

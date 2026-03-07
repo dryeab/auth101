@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime, timedelta
-from typing import Optional
 
 from ...adapters.db.base import AuthDatabaseAdapter
 from ..domain import Verification
@@ -43,7 +42,7 @@ class TokenService:
         self,
         identifier: str,
         token: str,
-    ) -> Optional[Verification]:
+    ) -> Verification | None:
         """Use a token once and return the corresponding Verification, if any."""
         verification = await self._db.tokens.use(identifier, token)
         if verification is None:
@@ -64,8 +63,8 @@ class TokenService:
         self,
         identifier: str,
         *,
-        expires_in_minutes: Optional[int] = None,
-        token: Optional[str] = None,
+        expires_in_minutes: int | None = None,
+        token: str | None = None,
     ) -> Verification:
         """Create and persist a new verification token.
 
@@ -106,9 +105,7 @@ class TokenService:
         verification = await self._use_token(identifier, token)
         return verification is not None
 
-    async def consume_token(
-        self, identifier: str, token: str
-    ) -> Optional[Verification]:
+    async def consume_token(self, identifier: str, token: str) -> Verification | None:
         """Consume a verification token and return its record, if valid.
 
         This is a thin wrapper around the same underlying "use once"
@@ -125,8 +122,8 @@ class TokenService:
         self,
         identifier: str,
         *,
-        expires_in_minutes: Optional[int] = None,
-        token: Optional[str] = None,
+        expires_in_minutes: int | None = None,
+        token: str | None = None,
     ) -> Verification:
         return await self.create_verification_token(
             identifier=identifier,
@@ -137,7 +134,5 @@ class TokenService:
     async def validateToken(self, identifier: str, token: str) -> bool:
         return await self.validate_token(identifier, token)
 
-    async def consumeToken(
-        self, identifier: str, token: str
-    ) -> Optional[Verification]:
+    async def consumeToken(self, identifier: str, token: str) -> Verification | None:
         return await self.consume_token(identifier, token)

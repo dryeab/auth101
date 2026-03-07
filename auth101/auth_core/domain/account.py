@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 
 @dataclass
@@ -13,12 +12,12 @@ class Account:
     account_id: str  # provider's account id (e.g. user email for credential)
     provider_id: str  # e.g. "credential", "google"
     user_id: str
-    password: Optional[str] = None  # for credential provider
-    access_token: Optional[str] = None
-    refresh_token: Optional[str] = None
-    id_token: Optional[str] = None
-    access_token_expires_at: Optional[datetime] = None
-    refresh_token_expires_at: Optional[datetime] = None
-    scope: Optional[str] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    password: str | None = None  # for credential provider
+    access_token: str | None = None
+    refresh_token: str | None = None
+    id_token: str | None = None
+    access_token_expires_at: datetime | None = None
+    refresh_token_expires_at: datetime | None = None
+    scope: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None

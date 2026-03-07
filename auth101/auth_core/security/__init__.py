@@ -1,6 +1,6 @@
 """Security utilities for Auth101."""
 
-from .hashing import hash_password, verify_password, DEFAULT_PWD_CTX
+from .hashing import DEFAULT_PWD_CTX, hash_password, verify_password
 from .tokens import (
     TOKEN_TYPE_ACCESS,
     TOKEN_TYPE_REFRESH,

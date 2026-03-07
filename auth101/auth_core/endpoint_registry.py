@@ -7,17 +7,18 @@ keep the default path so the client URL stays the same.
 
 from __future__ import annotations
 
-from typing import Callable
-
+from collections.abc import Callable
 
 # Reserved names for core auth. Plugins use these keys to override the default handler.
-CORE_ENDPOINT_NAMES = frozenset({
-    "sign_up_email",
-    "sign_in_email",
-    "get_session",
-    "refresh",
-    "sign_out",
-})
+CORE_ENDPOINT_NAMES = frozenset(
+    {
+        "sign_up_email",
+        "sign_in_email",
+        "get_session",
+        "refresh",
+        "sign_out",
+    }
+)
 
 # Default method and path for each core endpoint. Overrides keep this path.
 DEFAULT_CORE_PATHS: dict[str, tuple[str, str]] = {
@@ -57,8 +58,7 @@ class EndpointRegistry:
         """Register a core endpoint by name."""
         if name not in CORE_ENDPOINT_NAMES:
             raise ValueError(
-                f"Unknown core endpoint name: {name!r}. "
-                f"Reserved: {sorted(CORE_ENDPOINT_NAMES)}"
+                f"Unknown core endpoint name: {name!r}. Reserved: {sorted(CORE_ENDPOINT_NAMES)}"
             )
         self._core[name] = route
 

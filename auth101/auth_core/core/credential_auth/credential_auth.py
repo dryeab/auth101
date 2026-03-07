@@ -1,28 +1,29 @@
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
 from ...api import (
-    create_route,
-    json_safe,
-    APIError,
-    AuthResponse,
-    parse_cookie,
     COOKIE_ACCESS,
     COOKIE_REFRESH,
+    APIError,
+    AuthResponse,
     clear_session_cookies,
     cookie_tuples_to_headers,
+    create_route,
+    json_safe,
+    parse_cookie,
     session_cookie_headers,
 )
-
 from ...service.user_service import UserAlreadyHasCredentialError
 
 if TYPE_CHECKING:
+    from auth101.auth101 import Auth101
+
     from ...domain import User
+    from ...hooks.context import HookContext
     from ...service.session_service import SessionService
     from ...service.token_service import TokenService
     from ...service.user_service import UserService
-    from auth101.auth101 import Auth101
-    from ...hooks.context import HookContext 
 
 
 class CredentialAuth:
@@ -47,9 +48,9 @@ class CredentialAuth:
     def __init__(
         self,
         *,
-        user_service: "UserService",
-        session_service: "SessionService",
-        token_service: "TokenService",
+        user_service: UserService,
+        session_service: SessionService,
+        token_service: TokenService,
     ) -> None:
         self._user_service = user_service
         self._session_service = session_service
@@ -134,15 +135,12 @@ class CredentialAuth:
         )
         return {"user": user, **session_data}
 
-    async def validate_credentials(self, email: str, password: str) -> Optional["User"]:
+    async def validate_credentials(self, email: str, password: str) -> User | None:
         """Validate email + password and return the corresponding ``User`` or ``None``."""
         return await self._user_service.verify_password(email, password)
 
 
-
-
-
-def register_core_endpoints(auth: "Auth101") -> None:
+def register_core_endpoints(auth: Auth101) -> None:
     """Register built-in credential endpoints."""
 
     async def sign_up_email_handler(ctx: HookContext):
@@ -160,11 +158,13 @@ def register_core_endpoints(auth: "Auth101") -> None:
                 image=(body.get("image") or "").strip(),
             )
         except UserAlreadyHasCredentialError as e:
-            raise APIError.bad_request(str(e))
+            raise APIError.bad_request(str(e)) from e
         return AuthResponse(
             status=200,
             body=json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth.config),
+            headers=session_cookie_headers(
+                result["access_token"], result["refresh_token"], auth.config
+            ),
         )
 
     async def sign_in_email_handler(ctx: HookContext):
@@ -179,7 +179,9 @@ def register_core_endpoints(auth: "Auth101") -> None:
         return AuthResponse(
             status=200,
             body=json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth.config),
+            headers=session_cookie_headers(
+                result["access_token"], result["refresh_token"], auth.config
+            ),
         )
 
     async def get_session_handler(ctx: HookContext) -> dict[str, Any]:
@@ -216,7 +218,9 @@ def register_core_endpoints(auth: "Auth101") -> None:
         return AuthResponse(
             status=200,
             body=json_safe({"user": user, "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(result["access_token"], result["refresh_token"], auth.config),
+            headers=session_cookie_headers(
+                result["access_token"], result["refresh_token"], auth.config
+            ),
         )
 
     async def sign_out_handler(ctx: HookContext) -> AuthResponse:
@@ -227,8 +231,18 @@ def register_core_endpoints(auth: "Auth101") -> None:
             headers=cookie_tuples_to_headers(clear_session_cookies()),
         )
 
-    auth.endpoint_registry.register_core("sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler))
-    auth.endpoint_registry.register_core("sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler))
-    auth.endpoint_registry.register_core("get_session", create_route("/session", "GET", get_session_handler))
-    auth.endpoint_registry.register_core("refresh", create_route("/refresh", "POST", refresh_handler))
-    auth.endpoint_registry.register_core("sign_out", create_route("/sign-out", "POST", sign_out_handler))
+    auth.endpoint_registry.register_core(
+        "sign_up_email", create_route("/sign-up/email", "POST", sign_up_email_handler)
+    )
+    auth.endpoint_registry.register_core(
+        "sign_in_email", create_route("/sign-in/email", "POST", sign_in_email_handler)
+    )
+    auth.endpoint_registry.register_core(
+        "get_session", create_route("/session", "GET", get_session_handler)
+    )
+    auth.endpoint_registry.register_core(
+        "refresh", create_route("/refresh", "POST", refresh_handler)
+    )
+    auth.endpoint_registry.register_core(
+        "sign_out", create_route("/sign-out", "POST", sign_out_handler)
+    )

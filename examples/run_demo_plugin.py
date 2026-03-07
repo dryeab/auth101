@@ -15,10 +15,10 @@ import sys
 sys.path.insert(0, ".")
 
 from auth101 import Auth101
-from auth101.auth_core.config import CoreConfig
-from auth101.auth_core.plugins.demo_plugin import get_demo_plugin
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
 from auth101.auth_core.api import AuthRequest
+from auth101.auth_core.config import CoreConfig
+from auth101.auth_core.plugins.demo_plugin import get_demo_plugin
 
 
 async def main():
@@ -32,9 +32,7 @@ async def main():
     auth = Auth101(config)
 
     print("=== 1. HTTP-style: GET /demo-plugin/ping ===")
-    resp = await auth.handle_request(
-        AuthRequest(method="GET", path="/demo-plugin/ping")
-    )
+    resp = await auth.handle_request(AuthRequest(method="GET", path="/demo-plugin/ping"))
     print(f"Response: status={resp.status} body={resp.body}\n")
 
     print("=== 2. HTTP-style: POST /demo-plugin/echo ===")
@@ -56,9 +54,7 @@ async def main():
     print(f"Returned: {out}\n")
 
     print("=== 5. Non-demo path to show 'before/after all' only ===")
-    resp = await auth.handle_request(
-        AuthRequest(method="GET", path="/get-session")
-    )
+    resp = await auth.handle_request(AuthRequest(method="GET", path="/get-session"))
     print(f"Response: status={resp.status} (core endpoint)\n")
 
     print("Done. Check output above for [demo_plugin] handler and hook prints.")

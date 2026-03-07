@@ -16,19 +16,21 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any, List
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ..auth101 import Auth101
 
 
-def django_urlpatterns(auth: "Auth101") -> List[Any]:
+def django_urlpatterns(auth: Auth101) -> list[Any]:
     """Return Django urlpatterns that forward all requests under the mount path to Auth101."""
     try:
         from django.http import JsonResponse
         from django.urls import re_path
     except ImportError as err:
-        raise ImportError("Django is required for this integration. Install with: pip install django") from err
+        raise ImportError(
+            "Django is required for this integration. Install with: pip install django"
+        ) from err
 
     from ..auth_core.api import AuthRequest
 

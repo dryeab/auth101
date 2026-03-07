@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any
+
 from .endpoint_registry import Route
 
 # HttpOnly cookie names (no config params)
@@ -59,10 +61,7 @@ def cookie_tuples_to_headers(
     cookie_tuples: list[tuple[str, str, int]],
 ) -> list[tuple[str, str]]:
     """Convert (name, value, max_age) list to [('Set-Cookie', value), ...]."""
-    return [
-        ("Set-Cookie", _set_cookie_value(n, v, max_age))
-        for n, v, max_age in cookie_tuples
-    ]
+    return [("Set-Cookie", _set_cookie_value(n, v, max_age)) for n, v, max_age in cookie_tuples]
 
 
 def session_cookie_headers(
@@ -104,8 +103,8 @@ class AuthResponse:
 
 def json_safe(obj: Any) -> Any:
     """Convert dataclasses and datetime to JSON-serializable form."""
-    from dataclasses import is_dataclass, asdict
-    from datetime import datetime, date
+    from dataclasses import asdict, is_dataclass
+    from datetime import date, datetime
 
     if is_dataclass(obj) and not isinstance(obj, type):
         return {k: json_safe(v) for k, v in asdict(obj).items()}
@@ -128,19 +127,19 @@ class APIError(Exception):
         super().__init__(message)
 
     @staticmethod
-    def bad_request(message: str = "Bad request") -> "APIError":
+    def bad_request(message: str = "Bad request") -> APIError:
         return APIError("BAD_REQUEST", message, 400)
 
     @staticmethod
-    def unauthorized(message: str = "Unauthorized") -> "APIError":
+    def unauthorized(message: str = "Unauthorized") -> APIError:
         return APIError("UNAUTHORIZED", message, 401)
 
     @staticmethod
-    def forbidden(message: str = "Forbidden") -> "APIError":
+    def forbidden(message: str = "Forbidden") -> APIError:
         return APIError("FORBIDDEN", message, 403)
 
     @staticmethod
-    def not_found(message: str = "Not found") -> "APIError":
+    def not_found(message: str = "Not found") -> APIError:
         return APIError("NOT_FOUND", message, 404)
 
 

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
@@ -23,7 +24,7 @@ class HookContext:
     headers: dict[str, str] | None = None
     query: dict[str, str] | None = None
     request: Any = None
-    auth: "Auth101 | None" = None
+    auth: Auth101 | None = None
     # Auth-specific context (set by pipeline: session, new_session, returned, etc.)
     context: dict[str, Any] = field(default_factory=dict)
 

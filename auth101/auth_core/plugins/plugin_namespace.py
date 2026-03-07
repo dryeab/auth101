@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any
 
 from ..hooks.context import HookContext
 from .base import Auth101Plugin
@@ -23,7 +23,7 @@ class PluginNamespace:
     Usage: await auth.plugins.my_plugin.hello_world(body={...})
     """
 
-    def __init__(self, auth: "Auth101", plugin: Auth101Plugin) -> None:
+    def __init__(self, auth: Auth101, plugin: Auth101Plugin) -> None:
         self._auth = auth
         self._plugin = plugin
 
@@ -31,9 +31,9 @@ class PluginNamespace:
         self,
         endpoint: Any,
         *,
-        body: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
-        query: Optional[Dict[str, str]] = None,
+        body: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        query: dict[str, str] | None = None,
         **kwargs: Any,
     ) -> Any:
         """Build HookContext, run before hooks, call handler, run after hooks, return result."""
@@ -63,9 +63,9 @@ class PluginNamespace:
             )
 
         async def caller(
-            body: Optional[Dict[str, Any]] = None,
-            headers: Optional[Dict[str, str]] = None,
-            query: Optional[Dict[str, str]] = None,
+            body: dict[str, Any] | None = None,
+            headers: dict[str, str] | None = None,
+            query: dict[str, str] | None = None,
             **kwargs: Any,
         ) -> Any:
             return await self._invoke(
@@ -82,7 +82,7 @@ class PluginNamespace:
 class PluginNamespaceContainer:
     """Container for plugin namespaces: auth.plugins.my_plugin -> PluginNamespace."""
 
-    def __init__(self, auth: "Auth101", plugin_map: Dict[str, Auth101Plugin]) -> None:
+    def __init__(self, auth: Auth101, plugin_map: dict[str, Auth101Plugin]) -> None:
         self._auth = auth
         self._plugin_map = plugin_map
 
