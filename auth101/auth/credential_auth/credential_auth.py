@@ -15,9 +15,9 @@ from ...http import (
     parse_cookie,
     session_cookie_headers,
 )
-from ...service.session_service import SessionService
-from ...service.token_service import TokenService
-from ...service.user_service import UserAlreadyHasCredentialError, UserService
+from ...services.session_service import SessionService
+from ...services.token_service import TokenService
+from ...services.user_service import UserAlreadyHasCredentialError, UserService
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
