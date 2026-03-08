@@ -15,7 +15,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..adapters.db.base import AuthDatabaseAdapter
-from ..domain import Session, User
+from ..domain.session import Session
+from ..domain.user import User
 from ..security.tokens import (
     create_access_token,
     create_refresh_token,

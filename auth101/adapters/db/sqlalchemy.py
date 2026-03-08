@@ -26,7 +26,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 
-from ...domain import Account, Session, User, Verification
+from ...domain.account import Account
+from ...domain.session import Session
+from ...domain.user import User
+from ...domain.verification import Verification
 from ...plugins.schema import TableDef, normalize_plugin_schema
 from .base import (
     AccountRepository,

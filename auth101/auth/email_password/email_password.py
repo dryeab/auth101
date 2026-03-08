@@ -22,7 +22,7 @@ from ...services.user_service import UserAlreadyHasEmailPasswordError, UserServi
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
 
-    from ...domain import User
+    from ...domain.user import User
     from ...hooks.context import HookContext
 
 

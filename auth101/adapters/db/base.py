@@ -1,7 +1,10 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from ...domain import Account, Session, User, Verification
+from ...domain.account import Account
+from ...domain.session import Session
+from ...domain.user import User
+from ...domain.verification import Verification
 
 # -----------------------------
 # User Repository

@@ -4,8 +4,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ..adapters.db.base import AuthDatabaseAdapter
-from ..domain import Account, User
-from ..security import hash_password, verify_password
+from ..domain.account import Account
+from ..domain.user import User
+from ..security.hashing import hash_password, verify_password
 
 
 class UserAlreadyHasEmailPasswordError(ValueError):

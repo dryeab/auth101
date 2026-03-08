@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime, timedelta
 
 from ..adapters.db.base import AuthDatabaseAdapter
-from ..domain import Verification
+from ..domain.verification import Verification
 
 
 class TokenService:
