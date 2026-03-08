@@ -26,8 +26,8 @@ def register_social_endpoints(auth: Auth101) -> None:
 
     oauth_service = OAuthService(
         config=config,
-        user_service=auth.credential_auth._user_service,
-        session_service=auth.credential_auth._session_service,
+        user_service=auth.email_password._user_service,
+        session_service=auth.email_password._session_service,
         db=config.database,
     )
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")

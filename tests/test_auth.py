@@ -1,5 +1,5 @@
 """
-Tests for Auth101 and its credential auth (sign up, sign in, validate).
+Tests for Auth101 and its email/password auth (sign up, sign in, validate).
 Uses in-memory SQLite and async core; tests run via pytest-asyncio (asyncio_mode="auto").
 """
 
@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.auth.credential_auth.credential_auth import CredentialAuth
+from auth101.auth.email_password.email_password import EmailPasswordAuth
 from auth101.config import AuthConfig
 from auth101.endpoint_registry import Route
 from auth101.http import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
@@ -55,18 +55,18 @@ def test_auth101_accepts_config() -> None:
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
     config = AuthConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
-    ca = auth.credential_auth
+    ca = auth.email_password
     assert ca is not None
-    assert isinstance(ca, CredentialAuth)
+    assert isinstance(ca, EmailPasswordAuth)
 
 
-def test_credential_auth_returns_same_instance() -> None:
-    """credential_auth() returns the same CredentialAuth instance."""
+def test_email_password_returns_same_instance() -> None:
+    """email_password returns the same EmailPasswordAuth instance."""
     adapter = SQLAlchemyAdapter("sqlite:///:memory:")
     config = AuthConfig(database=adapter, secret="test-secret-key-change-me-in-production")
     auth = Auth101(config=config)
-    ca1 = auth.credential_auth
-    ca2 = auth.credential_auth
+    ca1 = auth.email_password
+    ca2 = auth.email_password
     assert ca1 is ca2
 
 
@@ -78,7 +78,7 @@ def test_credential_auth_returns_same_instance() -> None:
 async def test_sign_up_returns_user_and_tokens() -> None:
     """Sign up creates a user and returns user, access_token, refresh_token, expires_in."""
     auth, adapter = await make_auth()
-    result = await auth.credential_auth.sign_up(
+    result = await auth.email_password.sign_up(
         email="alice@example.com",
         password="secure-password",
     )
@@ -96,12 +96,12 @@ async def test_sign_up_returns_user_and_tokens() -> None:
 async def test_sign_up_duplicate_email_raises() -> None:
     """Sign up with an existing email raises ValueError."""
     auth, adapter = await make_auth()
-    await auth.credential_auth.sign_up(
+    await auth.email_password.sign_up(
         email="bob@example.com",
         password="password1",
     )
     with pytest.raises(ValueError, match="user with this email already exists"):
-        await auth.credential_auth.sign_up(
+        await auth.email_password.sign_up(
             email="bob@example.com",
             password="password2",
         )
@@ -110,7 +110,7 @@ async def test_sign_up_duplicate_email_raises() -> None:
 async def test_sign_up_with_name_and_extra() -> None:
     """Sign up with name and extra stores them on the user."""
     auth, adapter = await make_auth()
-    result = await auth.credential_auth.sign_up(
+    result = await auth.email_password.sign_up(
         email="named@example.com",
         password="pass",
         name="Named User",
@@ -128,11 +128,11 @@ async def test_sign_up_with_name_and_extra() -> None:
 async def test_sign_in_success_after_sign_up() -> None:
     """After sign up, sign in with same credentials returns user and tokens."""
     auth, adapter = await make_auth()
-    await auth.credential_auth.sign_up(
+    await auth.email_password.sign_up(
         email="signin@example.com",
         password="mypassword",
     )
-    result = await auth.credential_auth.sign_in(
+    result = await auth.email_password.sign_in(
         email="signin@example.com",
         password="mypassword",
     )
@@ -145,11 +145,11 @@ async def test_sign_in_success_after_sign_up() -> None:
 async def test_sign_in_wrong_password_returns_none() -> None:
     """Sign in with wrong password returns None."""
     auth, adapter = await make_auth()
-    await auth.credential_auth.sign_up(
+    await auth.email_password.sign_up(
         email="nopass@example.com",
         password="correct",
     )
-    result = await auth.credential_auth.sign_in(
+    result = await auth.email_password.sign_in(
         email="nopass@example.com",
         password="wrong",
     )
@@ -159,7 +159,7 @@ async def test_sign_in_wrong_password_returns_none() -> None:
 async def test_sign_in_unknown_email_returns_none() -> None:
     """Sign in with unknown email returns None."""
     auth, adapter = await make_auth()
-    result = await auth.credential_auth.sign_in(
+    result = await auth.email_password.sign_in(
         email="nobody@example.com",
         password="any",
     )
@@ -174,11 +174,11 @@ async def test_sign_in_unknown_email_returns_none() -> None:
 async def test_validate_credentials_success() -> None:
     """validate_credentials returns User when email/password match."""
     auth, adapter = await make_auth()
-    await auth.credential_auth.sign_up(
+    await auth.email_password.sign_up(
         email="validate@example.com",
         password="secret",
     )
-    user = await auth.credential_auth.validate_credentials(
+    user = await auth.email_password.validate_credentials(
         email="validate@example.com",
         password="secret",
     )
@@ -189,11 +189,11 @@ async def test_validate_credentials_success() -> None:
 async def test_validate_credentials_wrong_password_returns_none() -> None:
     """validate_credentials returns None when password is wrong."""
     auth, adapter = await make_auth()
-    await auth.credential_auth.sign_up(
+    await auth.email_password.sign_up(
         email="val2@example.com",
         password="right",
     )
-    user = await auth.credential_auth.validate_credentials(
+    user = await auth.email_password.validate_credentials(
         email="val2@example.com",
         password="wrong",
     )
@@ -231,7 +231,7 @@ async def test_sign_up_via_handle_request_sets_cookies_and_omits_tokens_from_bod
 async def test_sign_in_via_handle_request_sets_cookies_and_omits_tokens_from_body() -> None:
     """POST /sign-in/email returns user and expires_in in body; tokens only in Set-Cookie."""
     auth, _ = await make_auth()
-    await auth.credential_auth.sign_up(email="signincookie@example.com", password="mypass")
+    await auth.email_password.sign_up(email="signincookie@example.com", password="mypass")
     req = AuthRequest(
         method="POST",
         path="/sign-in/email",
@@ -336,19 +336,19 @@ async def test_sign_out_clears_cookies() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Credential auth aliases (snake_case)
+# Email/password auth aliases (snake_case)
 # ---------------------------------------------------------------------------
 
 
 async def test_sign_up_sign_in() -> None:
     """sign_up and sign_in work correctly."""
     auth, adapter = await make_auth()
-    result = await auth.credential_auth.sign_up(
+    result = await auth.email_password.sign_up(
         email="alias@example.com",
         password="pwd",
     )
     assert result["user"].email == "alias@example.com"
-    result2 = await auth.credential_auth.sign_in(
+    result2 = await auth.email_password.sign_in(
         email="alias@example.com",
         password="pwd",
     )

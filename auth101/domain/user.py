@@ -10,7 +10,7 @@ from typing import Any
 class User:
     """User model.
 
-    Passwords and OAuth credentials live in the account table (providerId "credential" etc.).
+    Passwords and OAuth credentials live in the account table (providerId "email_password" etc.).
     """
 
     id: str = field(default_factory=lambda: str(uuid.uuid4()))

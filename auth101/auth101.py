@@ -1,14 +1,14 @@
 """
 Auth101 - main class for the authentication system.
 
-Single config, request-scoped hooks, formal plugins, credential methods on the instance.
+Single config, request-scoped hooks, formal plugins, email/password methods on the instance.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from .auth.credential_auth.credential_auth import create_credential_auth, register_core_endpoints
+from .auth.email_password.email_password import create_email_password_auth, register_core_endpoints
 from .auth.oauth.social_auth import register_social_endpoints
 from .config import AuthConfig
 from .endpoint_registry import EndpointRegistry
@@ -27,7 +27,7 @@ from .plugins.schema import PluginSchemaManager
 
 
 class Auth101:
-    """Main Auth101 facade: one config, plugins, request hooks, credential API."""
+    """Main Auth101 facade: one config, plugins, request hooks, email/password API."""
 
     def __init__(self, config: AuthConfig) -> None:
         self.config = config
@@ -36,7 +36,7 @@ class Auth101:
         self.endpoint_registry = EndpointRegistry()
         self.plugin_manager = PluginManager()
 
-        self.credential_auth = create_credential_auth(config)
+        self.email_password = create_email_password_auth(config)
 
         # Top-level request hooks from config
         if config.hooks:

@@ -6,13 +6,13 @@ from datetime import datetime
 
 @dataclass
 class Account:
-    """Account links a user to a provider (e.g. credential, google). Password hash for credential provider."""
+    """Account links a user to a provider (e.g. email_password, google). Password hash for email_password provider."""
 
     id: str
-    account_id: str  # provider's account id (e.g. user email for credential)
-    provider_id: str  # e.g. "credential", "google"
+    account_id: str  # provider's account id (e.g. user email for email_password)
+    provider_id: str  # e.g. "email_password", "google"
     user_id: str
-    password: str | None = None  # for credential provider
+    password: str | None = None  # for email_password provider
     access_token: str | None = None
     refresh_token: str | None = None
     id_token: str | None = None

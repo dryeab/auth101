@@ -17,7 +17,7 @@ from ...http import (
 )
 from ...services.session_service import SessionService
 from ...services.token_service import TokenService
-from ...services.user_service import UserAlreadyHasCredentialError, UserService
+from ...services.user_service import UserAlreadyHasEmailPasswordError, UserService
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from ...hooks.context import HookContext
 
 
-class CredentialAuth:
+class EmailPasswordAuth:
     """High-level email/password authentication built on core services.
 
     This class composes:
@@ -38,7 +38,7 @@ class CredentialAuth:
     It intentionally stays very small and focuses on three operations:
 
     - sign up (create user + initial session)
-    - sign in (validate credentials + session)
+    - sign in (validate email/password + session)
     - validate credentials (password check only)
 
     All methods are ``async`` and return plain dicts + domain entities so you can
@@ -75,15 +75,15 @@ class CredentialAuth:
         access_expires_in_minutes: int | None = None,
         refresh_expires_in_minutes: int | None = None,
     ) -> dict[str, Any]:
-        """Register a new user or link credential to existing user, then create session.
+        """Register a new user or link email/password to existing user, then create session.
 
-        Get-or-create: if no user exists, creates user and credential. If user exists
-        but has no credential (e.g. signed up with Google), links the credential.
+        Get-or-create: if no user exists, creates user and email/password account. If user exists
+        but has no email/password (e.g. signed up with Google), links the email/password account.
         Returns the same dict in both cases.
 
         Raises:
-            UserAlreadyHasCredentialError: if a user with this email already has a
-                credential account (caller should use sign-in).
+            UserAlreadyHasEmailPasswordError: if a user with this email already has an
+                email/password account (caller should use sign-in).
         """
         user = await self._user_service.get_user_by_email(email)
         if user is None:
@@ -97,7 +97,7 @@ class CredentialAuth:
                 extra=extra,
             )
         else:
-            user = await self._user_service.add_credential_for_existing_user(email, password)
+            user = await self._user_service.add_email_password_for_existing_user(email, password)
         session_data = await self._session_service.create_session(
             user,
             ip_address=ip_address,
@@ -140,8 +140,8 @@ class CredentialAuth:
         return await self._user_service.verify_password(email, password)
 
 
-def create_credential_auth(config: AuthConfig) -> CredentialAuth:
-    """Wire up core services from a AuthConfig object."""
+def create_email_password_auth(config: AuthConfig) -> EmailPasswordAuth:
+    """Wire up core services from an AuthConfig object."""
     user_service = UserService(config.database)
     session_service = SessionService(
         config.database,
@@ -151,7 +151,7 @@ def create_credential_auth(config: AuthConfig) -> CredentialAuth:
     )
     token_service = TokenService(config.database)
 
-    return CredentialAuth(
+    return EmailPasswordAuth(
         user_service=user_service,
         session_service=session_service,
         token_service=token_service,
@@ -159,7 +159,7 @@ def create_credential_auth(config: AuthConfig) -> CredentialAuth:
 
 
 def register_core_endpoints(auth: Auth101) -> None:
-    """Register built-in credential endpoints."""
+    """Register built-in email/password endpoints."""
 
     async def sign_up_email_handler(ctx: HookContext) -> AuthResponse:
         body = ctx.body or {}
@@ -169,13 +169,13 @@ def register_core_endpoints(auth: Auth101) -> None:
         if not email or not password:
             raise APIError.bad_request("email and password required")
         try:
-            result = await auth.credential_auth.sign_up(
+            result = await auth.email_password.sign_up(
                 email=email,
                 password=password,
                 name=name,
                 image=(body.get("image") or "").strip(),
             )
-        except UserAlreadyHasCredentialError as e:
+        except UserAlreadyHasEmailPasswordError as e:
             raise APIError.bad_request(str(e)) from e
         return AuthResponse(
             status=200,
@@ -191,7 +191,7 @@ def register_core_endpoints(auth: Auth101) -> None:
         password = body.get("password") or ""
         if not email or not password:
             raise APIError.bad_request("email and password required")
-        result = await auth.credential_auth.sign_in(email=email, password=password)
+        result = await auth.email_password.sign_in(email=email, password=password)
         if result is None:
             raise APIError.unauthorized("Invalid credentials")
         return AuthResponse(
@@ -213,7 +213,7 @@ def register_core_endpoints(auth: Auth101) -> None:
                     token = auth_header[7:].strip()
         if not token:
             raise APIError.unauthorized("Missing or invalid Authorization header or cookie")
-        user = await auth.credential_auth._session_service.get_user_for_access_token(token)
+        user = await auth.email_password._session_service.get_user_for_access_token(token)
         if user is None:
             raise APIError.unauthorized("Invalid or expired token")
         return json_safe({"user": user})
@@ -227,10 +227,10 @@ def register_core_endpoints(auth: Auth101) -> None:
             refresh_token = (ctx.body or {}).get("refresh_token") or ""
         if not refresh_token:
             raise APIError.bad_request("refresh_token required (cookie or body)")
-        result = await auth.credential_auth._session_service.refresh_session(refresh_token)
+        result = await auth.email_password._session_service.refresh_session(refresh_token)
         if result is None:
             raise APIError.unauthorized("Invalid or expired refresh token")
-        user = await auth.credential_auth._user_service.get_user_by_id(result["session"].user_id)
+        user = await auth.email_password._user_service.get_user_by_id(result["session"].user_id)
         if user is None:
             raise APIError.unauthorized("User not found")
         return AuthResponse(
