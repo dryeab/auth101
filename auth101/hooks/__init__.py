@@ -1,4 +1,4 @@
 from .context import HookContext
-from .hook_manager import HookManager
+from .manager import HookManager
 
 __all__ = ["HookManager", "HookContext"]

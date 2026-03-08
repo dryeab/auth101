@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 from ...endpoint_registry import Route
 from ...http import APIError, AuthResponse, json_safe, session_cookie_headers
-from .oauth_service import OAuthService
-from .oauth_state import consume_state, set_state
+from .service import OAuthService
+from .state import consume_state, set_state
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101

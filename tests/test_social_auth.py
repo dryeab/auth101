@@ -7,7 +7,7 @@ import uuid
 from unittest.mock import patch
 
 from auth101 import Auth101
-from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
+from auth101.adapters.db.sqlalchemy import SQLAlchemyAdapter
 from auth101.config import AuthConfig
 from auth101.http import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
 
@@ -118,11 +118,11 @@ def test_oauth_callback_exchanges_code_creates_user_and_redirects() -> None:
 
         with (
             patch(
-                "auth101.auth.oauth.oauth_service._http_post_form",
+                "auth101.auth.oauth.service._http_post_form",
                 side_effect=fake_post_form,
             ),
             patch(
-                "auth101.auth.oauth.oauth_service._http_get_json",
+                "auth101.auth.oauth.service._http_get_json",
                 side_effect=fake_get_json,
             ),
         ):

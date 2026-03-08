@@ -13,7 +13,7 @@ from .auth.oauth.social_auth import register_social_endpoints
 from .config import AuthConfig
 from .endpoint_registry import EndpointRegistry
 from .hooks.context import HookContext
-from .hooks.hook_manager import HookManager
+from .hooks.manager import HookManager
 from .http import (
     APIError,
     AuthRequest,
@@ -21,8 +21,8 @@ from .http import (
     json_safe,
 )
 from .plugins.base import Auth101Plugin
-from .plugins.plugin_manager import PluginManager
-from .plugins.plugin_namespace import PluginNamespaceContainer, plugin_id_to_attr
+from .plugins.manager import PluginManager
+from .plugins.namespace import PluginNamespaceContainer, plugin_id_to_attr
 from .plugins.schema import PluginSchemaManager
 
 

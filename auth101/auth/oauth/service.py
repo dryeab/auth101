@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from ...http import APIError
-from .social_providers import BUILTIN_SOCIAL_PROVIDERS, SocialProviderPreset
+from .providers import BUILTIN_SOCIAL_PROVIDERS, SocialProviderPreset
 
 
 def _userinfo_to_kwargs(preset: SocialProviderPreset, raw: dict[str, Any]) -> dict[str, Any]:
