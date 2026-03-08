@@ -4,10 +4,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .adapters.db.base import AuthDatabaseAdapter
-from .auth.credential_auth.credential_auth import CredentialAuth
-from .service.session_service import SessionService
-from .service.token_service import TokenService
-from .service.user_service import UserService
 
 
 @dataclass
@@ -48,21 +44,3 @@ class AuthConfig:
     hooks: Hooks | None = None
     social_providers: dict[str, dict[str, str]] = field(default_factory=dict)
     frontend_callback_default: str = ""
-
-
-def create_credential_auth(config: AuthConfig) -> CredentialAuth:
-    """Wire up core services from a AuthConfig object."""
-    user_service = UserService(config.database)
-    session_service = SessionService(
-        config.database,
-        secret_key=config.secret,
-        access_token_expires_in_minutes=config.access_token_expires_in,
-        refresh_token_expires_in_minutes=config.refresh_token_expires_in,
-    )
-    token_service = TokenService(config.database)
-
-    return CredentialAuth(
-        user_service=user_service,
-        session_service=session_service,
-        token_service=token_service,
-    )

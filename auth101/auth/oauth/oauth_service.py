@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from ...api import APIError
+from ...http import APIError
 from .social_providers import BUILTIN_SOCIAL_PROVIDERS, SocialProviderPreset
 
 

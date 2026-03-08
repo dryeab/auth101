@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
 from auth101.config import AuthConfig
+from auth101.http import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
 
 
 def _unique_memory_url() -> str:

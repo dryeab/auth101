@@ -8,18 +8,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from .api import (
+from .auth.credential_auth.credential_auth import create_credential_auth, register_core_endpoints
+from .auth.oauth.social_auth import register_social_endpoints
+from .config import AuthConfig
+from .endpoint_registry import EndpointRegistry
+from .hooks.context import HookContext
+from .hooks.hook_manager import HookManager
+from .http import (
     APIError,
     AuthRequest,
     AuthResponse,
     json_safe,
 )
-from .auth.credential_auth.credential_auth import register_core_endpoints
-from .auth.oauth.social_auth import register_social_endpoints
-from .config import AuthConfig, create_credential_auth
-from .endpoint_registry import EndpointRegistry
-from .hooks.context import HookContext
-from .hooks.hook_manager import HookManager
 from .plugins.base import Auth101Plugin
 from .plugins.plugin_manager import PluginManager
 from .plugins.plugin_namespace import PluginNamespaceContainer, plugin_id_to_attr

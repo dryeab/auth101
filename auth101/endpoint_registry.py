@@ -39,12 +39,12 @@ class Route:
 
     def __init__(
         self,
-        method: str,
         path: str,
+        method: str,
         handler: Callable[..., Awaitable[Any]],
     ) -> None:
-        self.method = method.upper()
         self.path = path if path.startswith("/") else "/" + path.strip("/")
+        self.method = method.upper()
         self.handler = handler
 
 

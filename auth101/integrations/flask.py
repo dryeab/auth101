@@ -29,7 +29,7 @@ def flask_router(auth: Auth101) -> Any:
             "Flask is required for this integration. Install with: pip install flask"
         ) from err
 
-    from ..api import AuthRequest
+    from ..http import AuthRequest
 
     bp = Blueprint("auth101", __name__)
 

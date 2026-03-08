@@ -6,8 +6,8 @@ import secrets
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from ...api import APIError, AuthResponse, json_safe, session_cookie_headers
 from ...endpoint_registry import Route
+from ...http import APIError, AuthResponse, json_safe, session_cookie_headers
 from .oauth_service import OAuthService
 from .oauth_state import consume_state, set_state
 

@@ -32,7 +32,7 @@ def django_urlpatterns(auth: Auth101) -> list[Any]:
             "Django is required for this integration. Install with: pip install django"
         ) from err
 
-    from ..api import AuthRequest
+    from ..http import AuthRequest
 
     def _view(request: Any, path: str = "") -> JsonResponse:
         raw_path = path.lstrip("/") if path.startswith("/") else path

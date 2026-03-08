@@ -11,10 +11,10 @@ from sqlalchemy import text
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy_adapter import SQLAlchemyAdapter
-from auth101.api import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
 from auth101.auth.credential_auth.credential_auth import CredentialAuth
 from auth101.config import AuthConfig
 from auth101.endpoint_registry import Route
+from auth101.http import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
 from auth101.plugins.base import Auth101Plugin
 from auth101.plugins.schema import normalize_plugin_schema
 

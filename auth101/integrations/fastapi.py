@@ -29,7 +29,7 @@ def fastapi_router(auth: Auth101) -> Any:
             "FastAPI is required for this integration. Install with: pip install fastapi"
         ) from err
 
-    from ..api import AuthRequest
+    from ..http import AuthRequest
 
     router = APIRouter()
 

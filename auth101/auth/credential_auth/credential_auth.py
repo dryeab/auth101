@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ...api import (
+from ...config import AuthConfig
+from ...endpoint_registry import Route
+from ...http import (
     COOKIE_ACCESS,
     COOKIE_REFRESH,
     APIError,
@@ -13,17 +15,15 @@ from ...api import (
     parse_cookie,
     session_cookie_headers,
 )
-from ...endpoint_registry import Route
-from ...service.user_service import UserAlreadyHasCredentialError
+from ...service.session_service import SessionService
+from ...service.token_service import TokenService
+from ...service.user_service import UserAlreadyHasCredentialError, UserService
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
 
     from ...domain import User
     from ...hooks.context import HookContext
-    from ...service.session_service import SessionService
-    from ...service.token_service import TokenService
-    from ...service.user_service import UserService
 
 
 class CredentialAuth:
@@ -138,6 +138,24 @@ class CredentialAuth:
     async def validate_credentials(self, email: str, password: str) -> User | None:
         """Validate email + password and return the corresponding ``User`` or ``None``."""
         return await self._user_service.verify_password(email, password)
+
+
+def create_credential_auth(config: AuthConfig) -> CredentialAuth:
+    """Wire up core services from a AuthConfig object."""
+    user_service = UserService(config.database)
+    session_service = SessionService(
+        config.database,
+        secret_key=config.secret,
+        access_token_expires_in_minutes=config.access_token_expires_in,
+        refresh_token_expires_in_minutes=config.refresh_token_expires_in,
+    )
+    token_service = TokenService(config.database)
+
+    return CredentialAuth(
+        user_service=user_service,
+        session_service=session_service,
+        token_service=token_service,
+    )
 
 
 def register_core_endpoints(auth: Auth101) -> None:
