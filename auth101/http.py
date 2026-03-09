@@ -23,16 +23,6 @@ def parse_cookie(cookie_header: str | None) -> dict[str, str]:
     return out
 
 
-def _set_cookie_value(name: str, value: str, max_age: int) -> str:
-    """Build Set-Cookie header value (HttpOnly, SameSite=Lax, Path=/)."""
-    parts = [f"{name}={value}", "Path=/", "HttpOnly", "SameSite=Lax"]
-    if max_age == 0:
-        parts.append("Max-Age=0")
-    else:
-        parts.append(f"Max-Age={max_age}")
-    return "; ".join(parts)
-
-
 def make_session_cookies(
     access_token: str,
     refresh_token: str,
@@ -59,6 +49,16 @@ def cookie_tuples_to_headers(
 ) -> list[tuple[str, str]]:
     """Convert (name, value, max_age) list to [('Set-Cookie', value), ...]."""
     return [("Set-Cookie", _set_cookie_value(n, v, max_age)) for n, v, max_age in cookie_tuples]
+
+
+def _set_cookie_value(name: str, value: str, max_age: int) -> str:
+    """Build Set-Cookie header value (HttpOnly, SameSite=Lax, Path=/)."""
+    parts = [f"{name}={value}", "Path=/", "HttpOnly", "SameSite=Lax"]
+    if max_age == 0:
+        parts.append("Max-Age=0")
+    else:
+        parts.append(f"Max-Age={max_age}")
+    return "; ".join(parts)
 
 
 def session_cookie_headers(

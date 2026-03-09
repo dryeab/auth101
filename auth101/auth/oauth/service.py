@@ -12,54 +12,6 @@ from ...http import APIError
 from .providers import BUILTIN_SOCIAL_PROVIDERS, SocialProviderPreset
 
 
-def _userinfo_to_kwargs(preset: SocialProviderPreset, raw: dict[str, Any]) -> dict[str, Any]:
-    """Map provider userinfo JSON to user fields."""
-    sub = str(raw.get(preset.userinfo_sub_key) or raw.get(preset.userinfo_id_key) or "")
-    email = (raw.get(preset.userinfo_email_key) or "").strip() if preset.userinfo_email_key else ""
-    name = (raw.get(preset.userinfo_name_key) or "").strip() if preset.userinfo_name_key else ""
-    picture = (
-        (raw.get(preset.userinfo_picture_key) or "").strip() if preset.userinfo_picture_key else ""
-    )
-    if preset.provider_id == "discord" and not picture and raw.get("avatar"):
-        aid = raw.get("id")
-        av = raw.get("avatar")
-        if aid and av:
-            picture = f"https://cdn.discordapp.com/avatars/{aid}/{av}.png"
-    if preset.provider_id == "facebook" and isinstance(picture, dict):
-        picture = (picture.get("data") or {}).get("url") or ""
-    return {
-        "provider_user_id": sub,
-        "email": email,
-        "name": name or email or sub,
-        "image": picture,
-        "email_verified": True,
-    }
-
-
-def _http_post_form(url: str, data: dict[str, str]) -> dict[str, Any]:
-    """Sync POST application/x-www-form-urlencoded; returns JSON."""
-    body = urlencode(data).encode("utf-8")
-    req = Request(url, data=body, method="POST")
-    req.add_header("Accept", "application/json")
-    req.add_header("Content-Type", "application/x-www-form-urlencoded")
-    with urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-        assert isinstance(data, dict), "expected JSON object"
-        return data
-
-
-def _http_get_json(url: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
-    """Sync GET; returns JSON."""
-    req = Request(url)
-    if headers:
-        for k, v in headers.items():
-            req.add_header(k, v)
-    with urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-        assert isinstance(data, dict), "expected JSON object"
-        return data
-
-
 class OAuthService:
     def __init__(
         self,
@@ -177,3 +129,51 @@ class OAuthService:
             user, ip_address=ip_address, user_agent=user_agent
         )
         return {"user": user, **session_data}
+
+
+def _userinfo_to_kwargs(preset: SocialProviderPreset, raw: dict[str, Any]) -> dict[str, Any]:
+    """Map provider userinfo JSON to user fields."""
+    sub = str(raw.get(preset.userinfo_sub_key) or raw.get(preset.userinfo_id_key) or "")
+    email = (raw.get(preset.userinfo_email_key) or "").strip() if preset.userinfo_email_key else ""
+    name = (raw.get(preset.userinfo_name_key) or "").strip() if preset.userinfo_name_key else ""
+    picture = (
+        (raw.get(preset.userinfo_picture_key) or "").strip() if preset.userinfo_picture_key else ""
+    )
+    if preset.provider_id == "discord" and not picture and raw.get("avatar"):
+        aid = raw.get("id")
+        av = raw.get("avatar")
+        if aid and av:
+            picture = f"https://cdn.discordapp.com/avatars/{aid}/{av}.png"
+    if preset.provider_id == "facebook" and isinstance(picture, dict):
+        picture = (picture.get("data") or {}).get("url") or ""
+    return {
+        "provider_user_id": sub,
+        "email": email,
+        "name": name or email or sub,
+        "image": picture,
+        "email_verified": True,
+    }
+
+
+def _http_post_form(url: str, data: dict[str, str]) -> dict[str, Any]:
+    """Sync POST application/x-www-form-urlencoded; returns JSON."""
+    body = urlencode(data).encode("utf-8")
+    req = Request(url, data=body, method="POST")
+    req.add_header("Accept", "application/json")
+    req.add_header("Content-Type", "application/x-www-form-urlencoded")
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        assert isinstance(data, dict), "expected JSON object"
+        return data
+
+
+def _http_get_json(url: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
+    """Sync GET; returns JSON."""
+    req = Request(url)
+    if headers:
+        for k, v in headers.items():
+            req.add_header(k, v)
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        assert isinstance(data, dict), "expected JSON object"
+        return data

@@ -11,15 +11,6 @@ Hook: TypeAlias = HookHandler | tuple[HookMatcher, HookHandler]
 NormalizedHook: TypeAlias = tuple[HookMatcher | None, HookHandler]
 
 
-def _normalize_request_hook(entry: Hook) -> NormalizedHook:
-    """Return (matcher, handler). Matcher None means always run."""
-    if callable(entry) and not isinstance(entry, (list, tuple)):
-        return (None, entry)
-    if isinstance(entry, (list, tuple)) and len(entry) == 2:
-        return (entry[0], entry[1])
-    raise TypeError(f"Request hook must be callable or (matcher, handler): {entry!r}")
-
-
 class HookManager:
     """Request-scoped before/after hooks only."""
 
@@ -67,3 +58,12 @@ class HookManager:
             if matcher is not None and not matcher(ctx):
                 continue
             await handler(ctx)
+
+
+def _normalize_request_hook(entry: Hook) -> NormalizedHook:
+    """Return (matcher, handler). Matcher None means always run."""
+    if callable(entry) and not isinstance(entry, (list, tuple)):
+        return (None, entry)
+    if isinstance(entry, (list, tuple)) and len(entry) == 2:
+        return (entry[0], entry[1])
+    raise TypeError(f"Request hook must be callable or (matcher, handler): {entry!r}")
