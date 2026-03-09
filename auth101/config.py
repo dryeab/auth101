@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, TypedDict
+from typing import TypedDict
 
 from .adapters.db.base import AuthDatabaseAdapter
 from .hooks.manager import Hook
+from .plugins.base import Auth101Plugin
 
 
 class HooksDict(TypedDict, total=False):
@@ -12,9 +13,6 @@ class HooksDict(TypedDict, total=False):
 
     before: list[Hook]
     after: list[Hook]
-
-
-HooksInput = HooksDict
 
 
 @dataclass
@@ -39,7 +37,7 @@ class AuthConfig:
     base_url: str = ""
     access_token_expires_in: int = 60
     refresh_token_expires_in: int = 60 * 24 * 7
-    plugins: list[Any] = field(default_factory=list)
-    hooks: HooksInput | None = None
+    plugins: list[Auth101Plugin] = field(default_factory=list)
+    hooks: HooksDict | None = None
     social_providers: dict[str, dict[str, str]] = field(default_factory=dict)
     frontend_callback_default: str = ""
