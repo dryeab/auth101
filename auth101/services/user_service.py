@@ -24,7 +24,7 @@ class UserService:
 
     - normalising user data (e.g. lowercasing email)
     - hashing passwords
-    - linking users to email/password accounts
+    - linking users to email/password and social/OAuth accounts
     - verifying passwords against the email/password account
     """
 
@@ -145,6 +145,34 @@ class UserService:
     async def get_user_by_id(self, user_id: str) -> User | None:
         """Return user by id, or None."""
         return await self._db.users.get_by_id(user_id)
+
+    async def get_account(self, provider_id: str, provider_account_id: str) -> Account | None:
+        """Return the account for this provider + provider account id, or None."""
+        return await self._db.accounts.get(provider_id, provider_account_id)
+
+    async def link_social_account(
+        self,
+        *,
+        provider_id: str,
+        account_id: str,
+        user_id: str,
+        access_token: str | None = None,
+        refresh_token: str | None = None,
+        scope: str | None = None,
+    ) -> Account:
+        """Link a social/OAuth account to a user."""
+        now = datetime.now(UTC)
+        account_data: dict[str, Any] = {
+            "account_id": account_id,
+            "provider_id": provider_id,
+            "user_id": user_id,
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "scope": scope,
+            "created_at": now,
+            "updated_at": now,
+        }
+        return await self._db.accounts.link(account_data)
 
     async def update_user(
         self,

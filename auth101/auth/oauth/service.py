@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -67,12 +66,10 @@ class OAuthService:
         config: Any,
         user_service: Any,
         session_service: Any,
-        db: Any,
     ) -> None:
         self._config = config
         self._user_service = user_service
         self._session_service = session_service
-        self._db = db
 
     # Optional OAuth authorize query params (e.g. prompt=select_account) from provider config
     _EXTRA_AUTHORIZE_PARAMS = ("prompt", "login_hint", "hd")
@@ -151,9 +148,9 @@ class OAuthService:
         kwargs = _userinfo_to_kwargs(preset, userinfo)
         email = (kwargs.get("email") or "").strip().lower()
 
-        account = await self._db.accounts.get(provider_id, provider_user_id)
+        account = await self._user_service.get_account(provider_id, provider_user_id)
         if account:
-            user = await self._db.users.get_by_id(account.user_id)
+            user = await self._user_service.get_user_by_id(account.user_id)
             if not user:
                 raise APIError.unauthorized("User not found")
         else:
@@ -168,18 +165,13 @@ class OAuthService:
                     image=kwargs.get("image", ""),
                     email_verified=kwargs.get("email_verified", True),
                 )
-            now = datetime.utcnow()
-            await self._db.accounts.link(
-                {
-                    "account_id": provider_user_id,
-                    "provider_id": provider_id,
-                    "user_id": user.id,
-                    "access_token": tokens.get("access_token"),
-                    "refresh_token": tokens.get("refresh_token"),
-                    "scope": tokens.get("scope"),
-                    "created_at": now,
-                    "updated_at": now,
-                }
+            await self._user_service.link_social_account(
+                provider_id=provider_id,
+                account_id=provider_user_id,
+                user_id=user.id,
+                access_token=tokens.get("access_token"),
+                refresh_token=tokens.get("refresh_token"),
+                scope=tokens.get("scope"),
             )
         session_data = await self._session_service.create_session(
             user, ip_address=ip_address, user_agent=user_agent

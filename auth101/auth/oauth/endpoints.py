@@ -28,7 +28,6 @@ def register_social_endpoints(auth: Auth101) -> None:
         config=config,
         user_service=auth.email_password._user_service,
         session_service=auth.email_password._session_service,
-        db=config.database,
     )
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")
     frontend_default = getattr(config, "frontend_callback_default", "") or ""
