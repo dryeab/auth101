@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from ...http import APIError
-from .providers import BUILTIN_SOCIAL_PROVIDERS, SocialProviderPreset
+from .providers import BUILTIN_OAUTH_PROVIDERS, OAuthProviderPreset
 
 
 class OAuthService:
@@ -41,11 +41,11 @@ class OAuthService:
                 params[key] = value
         return f"{preset.authorization_url}?{urlencode(params)}"
 
-    def _get_provider(self, provider_id: str) -> tuple[SocialProviderPreset, dict[str, str]]:
-        preset = BUILTIN_SOCIAL_PROVIDERS.get(provider_id)
+    def _get_provider(self, provider_id: str) -> tuple[OAuthProviderPreset, dict[str, str]]:
+        preset = BUILTIN_OAUTH_PROVIDERS.get(provider_id)
         if not preset:
             raise APIError.bad_request(
-                f"Unsupported provider: {provider_id}. Supported: {list(BUILTIN_SOCIAL_PROVIDERS)}"
+                f"Unsupported provider: {provider_id}. Supported: {list(BUILTIN_OAUTH_PROVIDERS)}"
             )
         providers = getattr(self._config, "social_providers", None) or {}
         creds = providers.get(provider_id)
@@ -94,7 +94,7 @@ class OAuthService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> dict[str, Any]:
-        preset = BUILTIN_SOCIAL_PROVIDERS.get(provider_id)
+        preset = BUILTIN_OAUTH_PROVIDERS.get(provider_id)
         if not preset:
             raise APIError.bad_request(f"Unknown provider: {provider_id}")
         kwargs = _userinfo_to_kwargs(preset, userinfo)
@@ -131,7 +131,7 @@ class OAuthService:
         return {"user": user, **session_data}
 
 
-def _userinfo_to_kwargs(preset: SocialProviderPreset, raw: dict[str, Any]) -> dict[str, Any]:
+def _userinfo_to_kwargs(preset: OAuthProviderPreset, raw: dict[str, Any]) -> dict[str, Any]:
     """Map provider userinfo JSON to user fields."""
     sub = str(raw.get(preset.userinfo_sub_key) or raw.get(preset.userinfo_id_key) or "")
     email = (raw.get(preset.userinfo_email_key) or "").strip() if preset.userinfo_email_key else ""

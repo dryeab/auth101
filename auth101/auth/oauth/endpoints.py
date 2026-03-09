@@ -1,4 +1,4 @@
-"""Register social (OAuth) sign-in and callback endpoints when social_providers is configured."""
+"""Register OAuth social sign-in and callback endpoints when oauth_providers is configured."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ if TYPE_CHECKING:
     from ...hooks.context import HookContext
 
 
-def register_social_endpoints(auth: Auth101) -> None:
-    """Register /sign-in/social and /oauth/callback/<provider> when config.social_providers is set."""
+def register_oauth_endpoints(auth: Auth101) -> None:
+    """Register OAuth /sign-in/social and /oauth/callback/<provider> when config.social_providers is set."""
     config = auth.config
     social = getattr(config, "social_providers", None) or {}
     if not social:
@@ -32,7 +32,7 @@ def register_social_endpoints(auth: Auth101) -> None:
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")
     frontend_default = getattr(config, "frontend_callback_default", "") or ""
 
-    async def sign_in_social_handler(ctx: HookContext) -> dict[str, Any]:
+    async def sign_in_oauth_handler(ctx: HookContext) -> dict[str, Any]:
         body = (ctx.body or {}) if ctx.method == "POST" else {}
         query = ctx.query or {}
         provider = (body.get("provider") or query.get("provider") or "").strip()
@@ -100,10 +100,10 @@ def register_social_endpoints(auth: Auth101) -> None:
         return handler
 
     auth.endpoint_registry.register_plugin_endpoint(
-        "sign_in_social_get", Route("/sign-in/social", "GET", sign_in_social_handler)
+        "sign_in_social_get", Route("/sign-in/social", "GET", sign_in_oauth_handler)
     )
     auth.endpoint_registry.register_plugin_endpoint(
-        "sign_in_social_post", Route("/sign-in/social", "POST", sign_in_social_handler)
+        "sign_in_social_post", Route("/sign-in/social", "POST", sign_in_oauth_handler)
     )
     for provider_id in social:
         auth.endpoint_registry.register_plugin_endpoint(

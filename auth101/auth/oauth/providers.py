@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class SocialProviderPreset:
+class OAuthProviderPreset:
     provider_id: str
     authorization_url: str
     token_url: str
@@ -19,8 +19,8 @@ class SocialProviderPreset:
     userinfo_picture_key: str = "picture"
 
 
-BUILTIN_SOCIAL_PROVIDERS: dict[str, SocialProviderPreset] = {
-    "google": SocialProviderPreset(
+BUILTIN_OAUTH_PROVIDERS: dict[str, OAuthProviderPreset] = {
+    "google": OAuthProviderPreset(
         provider_id="google",
         authorization_url="https://accounts.google.com/o/oauth2/v2/auth",
         token_url="https://oauth2.googleapis.com/token",
@@ -31,7 +31,7 @@ BUILTIN_SOCIAL_PROVIDERS: dict[str, SocialProviderPreset] = {
         userinfo_name_key="name",
         userinfo_picture_key="picture",
     ),
-    "github": SocialProviderPreset(
+    "github": OAuthProviderPreset(
         provider_id="github",
         authorization_url="https://github.com/login/oauth/authorize",
         token_url="https://github.com/login/oauth/access_token",
@@ -42,7 +42,7 @@ BUILTIN_SOCIAL_PROVIDERS: dict[str, SocialProviderPreset] = {
         userinfo_name_key="name",
         userinfo_picture_key="avatar_url",
     ),
-    "microsoft": SocialProviderPreset(
+    "microsoft": OAuthProviderPreset(
         provider_id="microsoft",
         authorization_url="https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
         token_url="https://login.microsoftonline.com/common/oauth2/v2.0/token",
@@ -54,7 +54,7 @@ BUILTIN_SOCIAL_PROVIDERS: dict[str, SocialProviderPreset] = {
         userinfo_name_key="displayName",
         userinfo_picture_key="",
     ),
-    "facebook": SocialProviderPreset(
+    "facebook": OAuthProviderPreset(
         provider_id="facebook",
         authorization_url="https://www.facebook.com/v18.0/dialog/oauth",
         token_url="https://graph.facebook.com/v18.0/oauth/access_token",
@@ -65,7 +65,7 @@ BUILTIN_SOCIAL_PROVIDERS: dict[str, SocialProviderPreset] = {
         userinfo_name_key="name",
         userinfo_picture_key="picture",
     ),
-    "discord": SocialProviderPreset(
+    "discord": OAuthProviderPreset(
         provider_id="discord",
         authorization_url="https://discord.com/api/oauth2/authorize",
         token_url="https://discord.com/api/oauth2/token",
