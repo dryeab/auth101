@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any, TypeAlias
 
-from .context import HookContext
+from ..context import Context
 
-HookMatcher: TypeAlias = Callable[[HookContext], bool]
+HookMatcher: TypeAlias = Callable[[Context], bool]
 HookHandler: TypeAlias = Callable[..., Awaitable[Any]]
 Hook: TypeAlias = HookHandler | tuple[HookMatcher, HookHandler]
 NormalizedHook: TypeAlias = tuple[HookMatcher | None, HookHandler]
@@ -43,7 +43,7 @@ class HookManager:
             matcher, handler = _normalize_request_hook(entry)
             self.add_after_request(matcher, handler)
 
-    async def run_before_request(self, ctx: HookContext) -> None:
+    async def run_before_request(self, ctx: Context) -> None:
         """Run all before hooks that match ctx. Raises if a handler raises (e.g. APIError)."""
         for matcher, handler in self._before_request:
             if matcher is not None and not matcher(ctx):
@@ -52,7 +52,7 @@ class HookManager:
             if result and isinstance(result, dict) and "context" in result:
                 ctx.context.update(result.get("context", {}))
 
-    async def run_after_request(self, ctx: HookContext) -> None:
+    async def run_after_request(self, ctx: Context) -> None:
         """Run all after hooks that match ctx."""
         for matcher, handler in self._after_request:
             if matcher is not None and not matcher(ctx):

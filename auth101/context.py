@@ -10,11 +10,11 @@ if TYPE_CHECKING:
 
 
 @dataclass
-class HookContext:
-    """Context passed to before/after request hooks.
+class Context:
+    """Context passed to request handlers.
 
     Mirrors ctx: path, method, body, headers, query,
-    and an auth-specific context (session, new_session, etc.).
+    and an auth-specific context (session, new_session, returned, etc.).
     """
 
     path: str

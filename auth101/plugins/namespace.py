@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from ..hooks.context import HookContext
+from ..context import Context
 from .base import Auth101Plugin
 
 if TYPE_CHECKING:
@@ -52,8 +52,8 @@ class PluginNamespace:
         query: dict[str, str] | None = None,
         **kwargs: Any,
     ) -> Any:
-        """Build HookContext, run before hooks, call handler, run after hooks, return result."""
-        ctx = HookContext(
+        """Build Context, run before hooks, call handler, run after hooks, return result."""
+        ctx = Context(
             path=endpoint.path,
             method=endpoint.method,
             body=body or kwargs,

@@ -363,12 +363,12 @@ async def test_sign_up_sign_in() -> None:
 
 async def test_plugin_namespace_call_endpoint() -> None:
     """auth.plugins.<plugin_attr>.<endpoint_name>(body=...) invokes the endpoint and returns result."""
-    from auth101.hooks.context import HookContext
+    from auth101.context import Context
 
-    async def hello_handler(ctx: HookContext) -> dict[str, Any]:
+    async def hello_handler(ctx: Context) -> dict[str, Any]:
         return {"message": "Hello", "path": ctx.path}
 
-    async def echo_handler(ctx: HookContext) -> dict[str, Any]:
+    async def echo_handler(ctx: Context) -> dict[str, Any]:
         return {"echo": ctx.body}
 
     plugin = Auth101Plugin(
@@ -405,9 +405,9 @@ def test_plugin_namespace_unknown_plugin_raises() -> None:
 
 def test_plugin_namespace_unknown_endpoint_raises() -> None:
     """Calling unknown endpoint on a plugin raises AttributeError."""
-    from auth101.hooks.context import HookContext
+    from auth101.context import Context
 
-    async def ok_handler(ctx: HookContext) -> dict[str, Any]:
+    async def ok_handler(ctx: Context) -> dict[str, Any]:
         return {}
 
     plugin = Auth101Plugin(id="p", endpoints={"ok": Route("/p/ok", "GET", ok_handler)})
@@ -421,9 +421,9 @@ def test_plugin_namespace_unknown_endpoint_raises() -> None:
 
 async def test_plugin_overrides_core_endpoint() -> None:
     """A plugin can override a core endpoint by using the same name; default path is kept."""
-    from auth101.hooks.context import HookContext
+    from auth101.context import Context
 
-    async def custom_sign_in(ctx: HookContext) -> dict[str, Any]:
+    async def custom_sign_in(ctx: Context) -> dict[str, Any]:
         return {"overridden": True, "message": "custom sign-in"}
 
     plugin = Auth101Plugin(

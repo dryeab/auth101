@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from .context import Context
 from .endpoint_registry import Route
-from .hooks.context import HookContext
 from .http import APIError, AuthRequest, AuthResponse, json_safe
 
 if TYPE_CHECKING:
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 async def handle_request(auth: Auth101, request: AuthRequest) -> AuthResponse:
     """Run the request pipeline for a given Auth101 instance and request."""
     path = _normalize_path(request)
-    ctx = _create_hook_context(auth, request, path)
+    ctx = _create_context(auth, request, path)
 
     try:
         await auth.hook_manager.run_before_request(ctx)
@@ -42,9 +42,9 @@ def _normalize_path(request: AuthRequest) -> str:
     return f"/{path}" if path else "/"
 
 
-def _create_hook_context(auth: Auth101, request: AuthRequest, path: str) -> HookContext:
-    """Create a HookContext for the given request and normalized path."""
-    return HookContext(
+def _create_context(auth: Auth101, request: AuthRequest, path: str) -> Context:
+    """Create a Context for the given request and normalized path."""
+    return Context(
         path=path,
         method=request.method.upper(),
         body=request.body,

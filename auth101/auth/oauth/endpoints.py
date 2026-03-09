@@ -14,7 +14,7 @@ from .state import consume_state, set_state
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
 
-    from ...hooks.context import HookContext
+    from ...context import Context
 
 
 def register_oauth_endpoints(auth: Auth101) -> None:
@@ -32,7 +32,7 @@ def register_oauth_endpoints(auth: Auth101) -> None:
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")
     frontend_default = getattr(config, "frontend_callback_default", "") or ""
 
-    async def sign_in_oauth_handler(ctx: HookContext) -> dict[str, Any]:
+    async def sign_in_oauth_handler(ctx: Context) -> dict[str, Any]:
         body = (ctx.body or {}) if ctx.method == "POST" else {}
         query = ctx.query or {}
         provider = (body.get("provider") or query.get("provider") or "").strip()
@@ -62,8 +62,8 @@ def register_oauth_endpoints(auth: Auth101) -> None:
 
     def make_callback_handler(
         provider_id: str,
-    ) -> Callable[[HookContext], Awaitable[AuthResponse]]:
-        async def handler(ctx: HookContext) -> AuthResponse:
+    ) -> Callable[[Context], Awaitable[AuthResponse]]:
+        async def handler(ctx: Context) -> AuthResponse:
             query = ctx.query or {}
             code = query.get("code")
             state = query.get("state")

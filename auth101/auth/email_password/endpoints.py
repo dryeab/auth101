@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ...context import Context
 from ...endpoint_registry import Route
-from ...hooks.context import HookContext
 from ...http import (
     COOKIE_ACCESS,
     COOKIE_REFRESH,
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 def register_core_endpoints(auth: Auth101) -> None:
     """Register built-in email/password endpoints."""
 
-    async def sign_up_email_handler(ctx: HookContext) -> AuthResponse:
+    async def sign_up_email_handler(ctx: Context) -> AuthResponse:
         body = ctx.body or {}
         email = (body.get("email") or "").strip()
         password = body.get("password") or ""
@@ -48,7 +48,7 @@ def register_core_endpoints(auth: Auth101) -> None:
             ),
         )
 
-    async def sign_in_email_handler(ctx: HookContext) -> AuthResponse:
+    async def sign_in_email_handler(ctx: Context) -> AuthResponse:
         body = ctx.body or {}
         email = (body.get("email") or "").strip()
         password = body.get("password") or ""
@@ -65,7 +65,7 @@ def register_core_endpoints(auth: Auth101) -> None:
             ),
         )
 
-    async def get_session_handler(ctx: HookContext) -> dict[str, Any]:
+    async def get_session_handler(ctx: Context) -> dict[str, Any]:
         token = None
         if ctx.headers:
             cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))
@@ -81,7 +81,7 @@ def register_core_endpoints(auth: Auth101) -> None:
             raise APIError.unauthorized("Invalid or expired token")
         return json_safe({"user": user})
 
-    async def refresh_handler(ctx: HookContext) -> AuthResponse:
+    async def refresh_handler(ctx: Context) -> AuthResponse:
         refresh_token = None
         if ctx.headers:
             cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))
@@ -104,7 +104,7 @@ def register_core_endpoints(auth: Auth101) -> None:
             ),
         )
 
-    async def sign_out_handler(ctx: HookContext) -> AuthResponse:
+    async def sign_out_handler(ctx: Context) -> AuthResponse:
         """Clear session cookies via Set-Cookie headers."""
         return AuthResponse(
             status=200,
