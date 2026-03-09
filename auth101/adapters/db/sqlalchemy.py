@@ -146,8 +146,8 @@ def _build_plugin_table_from_schema(
         else:
             col = Column(field_name, String(255), nullable=not required, unique=unique)
         cols.append(col)
-    cols.append(Column("created_at", DateTime, nullable=False))
-    cols.append(Column("updated_at", DateTime, nullable=False))
+    cols.append(Column("created_at", DateTime, nullable=False))  # type: ignore[arg-type]
+    cols.append(Column("updated_at", DateTime, nullable=False))  # type: ignore[arg-type]
     return Table(table_name, metadata, *cols)
 
 

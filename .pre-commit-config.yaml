@@ -12,5 +12,6 @@ repos:
       - id: mypy
         args: ["-p", "auth101"]
         pass_filenames: false
+        additional_dependencies: [sqlalchemy]
 
   
