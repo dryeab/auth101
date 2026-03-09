@@ -17,6 +17,22 @@ def plugin_id_to_attr(plugin_id: str) -> str:
     return plugin_id.replace("-", "_").replace(".", "_").strip("_") or "plugin"
 
 
+def build_plugin_namespace(auth: Auth101) -> PluginNamespaceContainer:
+    """Build the server-side plugin namespace.
+
+    Maps plugin IDs to attributes on ``auth.plugins``, e.g.
+    plugin ``"email-verification"`` is available as
+    ``auth.plugins.email_verification``.
+    """
+    plugin_map: dict[str, Auth101Plugin] = {}
+    for plugin in auth.plugin_manager.plugins:
+        if isinstance(plugin, Auth101Plugin):
+            attr_name = plugin_id_to_attr(plugin.id)
+            if attr_name not in plugin_map:
+                plugin_map[attr_name] = plugin
+    return PluginNamespaceContainer(auth, plugin_map)
+
+
 class PluginNamespace:
     """Exposes a plugin's endpoints as callable methods for server-side use.
 
