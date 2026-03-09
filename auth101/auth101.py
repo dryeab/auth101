@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from .auth.email_password.email_password import create_email_password_auth, register_core_endpoints
-from .auth.oauth.social_auth import register_social_endpoints
+from .auth.email_password.endpoints import register_core_endpoints
+from .auth.email_password.service import create_email_password_auth
+from .auth.oauth.endpoints import register_social_endpoints
 from .config import AuthConfig
 from .endpoint_registry import EndpointRegistry
 from .hooks.context import HookContext

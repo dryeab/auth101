@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy import SQLAlchemyAdapter
-from auth101.auth.email_password.email_password import EmailPasswordAuth
+from auth101.auth.email_password.service import EmailPasswordAuth
 from auth101.config import AuthConfig
 from auth101.endpoint_registry import Route
 from auth101.http import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
