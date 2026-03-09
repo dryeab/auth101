@@ -11,16 +11,16 @@ authors = [ { name = "Elsai" } ]
 requires-python = ">=3.11"
 dependencies = [
     "passlib[argon2]",
-    "pyjwt"
+    "pyjwt",
+    "sqlalchemy"
 ]
 
 [project.optional-dependencies]
 dev        = ["pytest", "pytest-asyncio", "ruff", "mypy", "pre-commit"]
-sqlalchemy = ["sqlalchemy"]
 fastapi    = ["fastapi", "pydantic"]
 flask      = ["flask"]
 django     = ["django"]
-all        = ["sqlalchemy", "fastapi", "pydantic", "flask", "django"]
+all        = ["fastapi", "pydantic", "flask", "django"]
 
 [project.scripts]
 auth101 = "auth101.cli:run_cli"
