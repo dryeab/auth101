@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .auth.email_password.endpoints import register_core_endpoints
+from .auth.email_password.endpoints import register_email_password_endpoints
 from .auth.email_password.service import create_email_password_auth
 from .auth.oauth.endpoints import register_oauth_endpoints
 from .config import AuthConfig
@@ -53,7 +53,7 @@ class Auth101:
 
     def _register_builtin_endpoints(self) -> None:
         """Register core and OAuth endpoints before plugins."""
-        register_core_endpoints(self)
+        register_email_password_endpoints(self)
         register_oauth_endpoints(self)
 
     def _load_plugins(self) -> None:

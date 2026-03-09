@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from auth101.auth101 import Auth101
 
 
-def register_core_endpoints(auth: Auth101) -> None:
+def register_email_password_endpoints(auth: Auth101) -> None:
     """Register built-in email/password endpoints."""
 
     async def sign_up_email_handler(ctx: Context) -> AuthResponse:
