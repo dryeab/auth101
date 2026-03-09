@@ -41,10 +41,9 @@ class Auth101:
 
         # Top-level request hooks from config
         if config.hooks:
-            self.hook_manager.register_request_hooks(
-                list(config.hooks.before),
-                list(config.hooks.after),
-            )
+            before = list(config.hooks.get("before", []))
+            after = list(config.hooks.get("after", []))
+            self.hook_manager.register_request_hooks(before, after)
 
         # Core endpoints first (defaults), then plugins can override by name or add custom
         register_core_endpoints(self)

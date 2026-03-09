@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from ..config import HooksDict
     from ..endpoint_registry import Route
 
 
@@ -30,7 +31,7 @@ class Auth101Plugin:
         self,
         id: str,
         endpoints: dict[str, Route] | None = None,
-        hooks: dict[str, list[Any]] | None = None,
+        hooks: HooksDict | None = None,
         schema: dict[str, Any] | None = None,
     ) -> None:
         self.id = id

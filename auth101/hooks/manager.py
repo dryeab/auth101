@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, TypeAlias
 
 from .context import HookContext
 
+HookMatcher: TypeAlias = Callable[[HookContext], bool]
+HookHandler: TypeAlias = Callable[..., Awaitable[Any]]
+Hook: TypeAlias = HookHandler | tuple[HookMatcher, HookHandler]
+NormalizedHook: TypeAlias = tuple[HookMatcher | None, HookHandler]
 
-def _normalize_request_hook(
-    entry: Any,
-) -> tuple[Callable[[HookContext], bool] | None, Callable[..., Awaitable[Any]]]:
+
+def _normalize_request_hook(entry: Hook) -> NormalizedHook:
     """Return (matcher, handler). Matcher None means always run."""
     if callable(entry) and not isinstance(entry, (list, tuple)):
         return (None, entry)
@@ -21,31 +24,27 @@ class HookManager:
     """Request-scoped before/after hooks only."""
 
     def __init__(self) -> None:
-        self._before_request: list[
-            tuple[Callable[..., bool] | None, Callable[..., Awaitable[Any]]]
-        ] = []
-        self._after_request: list[
-            tuple[Callable[..., bool] | None, Callable[..., Awaitable[Any]]]
-        ] = []
+        self._before_request: list[NormalizedHook] = []
+        self._after_request: list[NormalizedHook] = []
 
     def add_before_request(
         self,
-        matcher: Callable[[HookContext], bool] | None,
-        handler: Callable[..., Awaitable[Any]],
+        matcher: HookMatcher | None,
+        handler: HookHandler,
     ) -> None:
         """Register a before-request hook. matcher=None runs for all requests."""
         self._before_request.append((matcher, handler))
 
     def add_after_request(
         self,
-        matcher: Callable[[HookContext], bool] | None,
-        handler: Callable[..., Awaitable[Any]],
+        matcher: HookMatcher | None,
+        handler: HookHandler,
     ) -> None:
         """Register an after-request hook. matcher=None runs for all requests."""
         self._after_request.append((matcher, handler))
 
-    def register_request_hooks(self, before: list[Any], after: list[Any]) -> None:
-        """Register before/after lists from config or plugin. Entries: callable or (matcher, handler)."""
+    def register_request_hooks(self, before: list[Hook], after: list[Hook]) -> None:
+        """Register before/after lists from config or plugin. Each entry is a Hook (handler or (matcher, handler))."""
         for entry in before:
             matcher, handler = _normalize_request_hook(entry)
             self.add_before_request(matcher, handler)
