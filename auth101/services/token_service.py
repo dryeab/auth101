@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from ..adapters.db.base import AuthDatabaseAdapter
 from ..domain.verification import Verification
@@ -32,7 +32,7 @@ class TokenService:
     # ------------------------------------------------------------------
 
     def _now(self) -> datetime:
-        return datetime.utcnow()
+        return datetime.now(UTC)
 
     def _generate_token(self) -> str:
         # URL-safe token suitable for links and emails.

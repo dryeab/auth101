@@ -6,7 +6,7 @@ import asyncio
 import json
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from sqlalchemy import (
@@ -179,14 +179,14 @@ class SQLAlchemyUserRepository(UserRepository):
             email_verified=bool(m.get("email_verified", False)),
             image=str(m.get("image", "") or ""),
             is_active=bool(m.get("is_active", True)),
-            created_at=m.get("created_at") or datetime.utcnow(),
-            updated_at=m.get("updated_at") or datetime.utcnow(),
+            created_at=m.get("created_at") or datetime.now(UTC),
+            updated_at=m.get("updated_at") or datetime.now(UTC),
             extra={},
         )
 
     async def create(self, data: dict[str, Any]) -> User:
         def op() -> User:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             user_id = data.get("id") or str(uuid.uuid4())
             values = {
                 "id": user_id,
@@ -232,7 +232,7 @@ class SQLAlchemyUserRepository(UserRepository):
 
     async def update(self, user_id: str, data: dict[str, Any]) -> User:
         def op() -> User:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             with self._engine.begin() as conn:
                 conn.execute(
                     update(self._table)
@@ -283,7 +283,7 @@ class SQLAlchemySessionRepository(SessionRepository):
 
     async def create(self, data: dict[str, Any]) -> Session:
         def op() -> Session:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             session_id = data.get("id") or str(uuid.uuid4())
             values = {
                 "id": session_id,
@@ -363,7 +363,7 @@ class SQLAlchemyAccountRepository(AccountRepository):
 
     async def link(self, data: dict[str, Any]) -> Account:
         def op() -> Account:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             account_id = data.get("id") or str(uuid.uuid4())
             values = {
                 "id": account_id,
@@ -440,7 +440,7 @@ class SQLAlchemyTokenRepository(TokenRepository):
 
     async def create(self, data: dict[str, Any]) -> Verification:
         def op() -> Verification:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             verification_id = data.get("id") or str(uuid.uuid4())
             values = {
                 "id": verification_id,
@@ -471,7 +471,7 @@ class SQLAlchemyTokenRepository(TokenRepository):
                 if not row:
                     return None
                 verification = self._row_to_verification(row)
-                if verification.expires_at < datetime.utcnow():
+                if verification.expires_at < datetime.now(UTC):
                     # Expired; delete and return None
                     conn.execute(delete(self._table).where(self._table.c.id == verification.id))
                     return None
@@ -497,7 +497,7 @@ class SQLAlchemyPluginTable(PluginTable):
 
     async def create(self, data: dict[str, Any]) -> dict[str, Any]:
         def op() -> dict[str, Any]:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             record_id = data.get("id") or str(uuid.uuid4())
             payload = dict(data)
             payload["id"] = record_id
@@ -535,7 +535,7 @@ class SQLAlchemyPluginTable(PluginTable):
             record_id = query.get("id")
             if record_id is None:
                 raise ValueError("only id-based queries are supported for plugin tables")
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             with self._engine.begin() as conn:
                 row = conn.execute(select(self._table).where(self._table.c.id == record_id)).first()
                 if not row:
@@ -583,7 +583,7 @@ class SQLAlchemyPluginTableTyped(PluginTable):
 
     async def create(self, data: dict[str, Any]) -> dict[str, Any]:
         def op() -> dict[str, Any]:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             record_id = data.get("id") or str(uuid.uuid4())
             values = {"id": record_id, "created_at": now, "updated_at": now}
             for col in self._table.c:
@@ -620,7 +620,7 @@ class SQLAlchemyPluginTableTyped(PluginTable):
             record_id = query.get("id")
             if record_id is None:
                 raise ValueError("only id-based queries are supported for plugin tables")
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             update_vals = {"updated_at": now}
             for col in self._table.c:
                 if col.name in ("id", "created_at", "updated_at"):
