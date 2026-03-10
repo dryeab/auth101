@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class OAuthProviderPreset:
+    """OAuth provider configuration: URLs, scopes, and userinfo JSON key names."""
+
     provider_id: str
     authorization_url: str
     token_url: str

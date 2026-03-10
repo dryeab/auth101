@@ -54,7 +54,7 @@ async def main():
     print(f"Returned: {out}\n")
 
     print("=== 5. Non-demo path to show 'before/after all' only ===")
-    resp = await auth.handle_request(AuthRequest(method="GET", path="/get-session"))
+    resp = await auth.handle_request(AuthRequest(method="GET", path="/session"))
     print(f"Response: status={resp.status} (core endpoint)\n")
 
     print("Done. Check output above for [demo_plugin] handler and hook prints.")

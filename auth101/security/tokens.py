@@ -85,7 +85,7 @@ def create_refresh_token(
     expires_in_minutes: int = 60 * 24 * 7,
     **extra_claims: Any,
 ) -> str:
-    """Create a long-lived refresh token (use only with POST /auth/refresh)."""
+    """Create a long-lived refresh token. Use with the refresh endpoint (e.g. POST /refresh when mounted at /auth)."""
     return create_token(
         user_id=user_id,
         secret_key=secret_key,

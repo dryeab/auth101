@@ -13,6 +13,8 @@ from .providers import BUILTIN_OAUTH_PROVIDERS, OAuthProviderPreset
 
 
 class OAuthService:
+    """Builds authorize URL, exchanges code, fetches userinfo, and get-or-create user/session for OAuth providers."""
+
     def __init__(
         self,
         config: Any,

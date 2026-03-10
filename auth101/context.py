@@ -13,8 +13,8 @@ if TYPE_CHECKING:
 class Context:
     """Context passed to request handlers.
 
-    Mirrors ctx: path, method, body, headers, query,
-    and an auth-specific context (session, new_session, returned, etc.).
+    Mirrors path, method, body, headers, query; request holds the raw
+    framework request. context holds auth-specific data (session, new_session, returned, etc.).
     """
 
     path: str
@@ -28,6 +28,7 @@ class Context:
     context: dict[str, Any] = field(default_factory=dict)
 
     def get_header(self, name: str) -> str | None:
+        """Return the first value for the given header name (case-insensitive), or None."""
         if not self.headers:
             return None
         return self.headers.get(name) or self.headers.get(name.lower())

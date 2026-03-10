@@ -25,7 +25,7 @@ CORE_ENDPOINT_NAMES = frozenset(
 DEFAULT_CORE_PATHS: dict[str, tuple[str, str]] = {
     "sign_up_email": ("POST", "/sign-up/email"),
     "sign_in_email": ("POST", "/sign-in/email"),
-    "get_session": ("GET", "/get-session"),
+    "get_session": ("GET", "/session"),
     "refresh": ("POST", "/refresh"),
     "sign_out": ("POST", "/sign-out"),
 }
@@ -43,6 +43,7 @@ class Route:
         method: str,
         handler: Callable[..., Awaitable[Any]],
     ) -> None:
+        """Store route. path is normalized to start with /; method is uppercased."""
         self.path = path if path.startswith("/") else "/" + path.strip("/")
         self.method = method.upper()
         self.handler = handler

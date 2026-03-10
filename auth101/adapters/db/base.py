@@ -1,3 +1,10 @@
+"""Abstract database interfaces for auth101.
+
+Defines repository interfaces for users, sessions, accounts, verification tokens,
+plugin tables, and the main database adapter. Concrete implementations (e.g. SQLAlchemy)
+live in submodules.
+"""
+
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -6,145 +13,168 @@ from ...domain.session import Session
 from ...domain.user import User
 from ...domain.verification import Verification
 
-# -----------------------------
+# ---------------------------------------------------------------------------
 # User Repository
-# -----------------------------
+# ---------------------------------------------------------------------------
 
 
 class UserRepository(ABC):
+    """Abstract interface for user persistence (create, get by id/email, update)."""
+
     @abstractmethod
     async def create(self, data: dict[str, Any]) -> User:
+        """Create a user from the given data dict. Returns the created User."""
         pass
 
     @abstractmethod
     async def get_by_id(self, user_id: str) -> User | None:
+        """Return the user with the given id, or None if not found."""
         pass
 
     @abstractmethod
     async def get_by_email(self, email: str) -> User | None:
+        """Return the user with the given email, or None if not found."""
         pass
 
     @abstractmethod
     async def update(self, user_id: str, data: dict[str, Any]) -> User:
+        """Update the user by id with the given data. Returns the updated User."""
         pass
 
 
-# -----------------------------
+# ---------------------------------------------------------------------------
 # Session Repository
-# -----------------------------
+# ---------------------------------------------------------------------------
 
 
 class SessionRepository(ABC):
+    """Abstract interface for session persistence (create, get, delete)."""
+
     @abstractmethod
     async def create(self, data: dict[str, Any]) -> Session:
+        """Create a session from the given data dict. Returns the created Session."""
         pass
 
     @abstractmethod
     async def get(self, session_id: str) -> Session | None:
+        """Return the session with the given id, or None if not found."""
         pass
 
     @abstractmethod
     async def delete(self, session_id: str) -> None:
+        """Delete the session with the given id."""
         pass
 
     @abstractmethod
     async def delete_user_sessions(self, user_id: str) -> None:
+        """Delete all sessions for the given user."""
         pass
 
 
-# -----------------------------
+# ---------------------------------------------------------------------------
 # Account Repository
-# -----------------------------
+# ---------------------------------------------------------------------------
 
 
 class AccountRepository(ABC):
+    """Abstract interface for account persistence (link provider account, get, list by user)."""
+
     @abstractmethod
     async def link(self, data: dict[str, Any]) -> Account:
+        """Link an account (e.g. email/password or OAuth) to a user. Returns the Account."""
         pass
 
     @abstractmethod
     async def get(self, provider: str, provider_account_id: str) -> Account | None:
+        """Return the account for the given provider and provider account id, or None."""
         pass
 
     @abstractmethod
     async def get_user_accounts(self, user_id: str) -> list[Account]:
+        """Return all accounts linked to the given user."""
         pass
 
 
-# -----------------------------
+# ---------------------------------------------------------------------------
 # Token Repository
-# -----------------------------
+# ---------------------------------------------------------------------------
 
 
 class TokenRepository(ABC):
+    """Abstract interface for short-lived verification tokens (e.g. email verify, password reset)."""
+
     @abstractmethod
     async def create(self, data: dict[str, Any]) -> Verification:
+        """Create a verification record from the given data. Returns the Verification."""
         pass
 
     @abstractmethod
     async def use(self, identifier: str, token: str) -> Verification | None:
+        """Consume a token by identifier and token value. Returns the Verification or None if invalid/expired."""
         pass
 
 
-# -----------------------------
+# ---------------------------------------------------------------------------
 # Plugin Table Interface
-# -----------------------------
+# ---------------------------------------------------------------------------
 
 
 class PluginTable(ABC):
-    """
-    Plugins only get access to their own tables.
-    """
+    """Plugin-scoped table access. Plugins only get access to their own tables."""
 
     @abstractmethod
     async def create(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Create a row with the given data. Returns the created row as a dict."""
         pass
 
     @abstractmethod
     async def find(self, query: dict[str, Any]) -> dict[str, Any] | None:
+        """Find a single row matching the query. Returns the row dict or None."""
         pass
 
     @abstractmethod
     async def update(self, query: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+        """Update rows matching the query with data. Returns the updated row (or first) as a dict."""
         pass
 
     @abstractmethod
     async def delete(self, query: dict[str, Any]) -> None:
+        """Delete rows matching the query."""
         pass
 
 
-# -----------------------------
+# ---------------------------------------------------------------------------
 # Plugin DB Registry
-# -----------------------------
+# ---------------------------------------------------------------------------
 
 
 class PluginDatabase(ABC):
+    """Registry of plugin-scoped tables. Plugins cannot access core auth tables."""
+
     @abstractmethod
     def get_table(self, plugin_name: str, table_name: str) -> PluginTable:
-        """
-        Returns a scoped table for the plugin.
-        Plugins cannot access core tables.
-        """
+        """Return a scoped table for the given plugin and table name."""
         pass
 
     def apply_plugin_schemas(self, plugin_schemas: dict[str, Any]) -> None:
-        """
-        Optional: create/migrate tables from plugin schemas.
-        plugin_schemas: { plugin_id: { table_name: { fields: {...}, ... } } }.
-        Default no-op; adapters that support plugin schemas override this.
+        """Optionally create/migrate tables from plugin schemas.
+
+        plugin_schemas format: { plugin_id: { table_name: { fields: {...}, ... } } }.
+        Default is no-op; adapters that support plugin schemas override this.
         """
         _ = plugin_schemas  # no-op for adapters that don't support plugin schemas
 
 
-# -----------------------------
+# ---------------------------------------------------------------------------
 # Main Adapter Interface
-# -----------------------------
+# ---------------------------------------------------------------------------
 
 
 class AuthDatabaseAdapter(ABC):
-    """
-    Database adapter for auth101. Pass a connection string (or engine) to the
-    concrete adapter; it owns the connection. No connect/disconnect required.
+    """Database adapter for auth101.
+
+    Pass a connection string (or engine) to the concrete adapter; it owns the
+    connection.
     """
 
     users: UserRepository
