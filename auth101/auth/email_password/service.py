@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any
 
 from ...config import AuthConfig
 from ...services.session_service import SessionService
-from ...services.token_service import TokenService
 from ...services.user_service import UserService
 
 if TYPE_CHECKING:
@@ -18,7 +17,6 @@ class EmailPasswordAuth:
 
     - ``UserService`` for creating and looking up users
     - ``SessionService`` for issuing access/refresh tokens backed by the session table
-    - ``TokenService`` for short-lived verification tokens (email verification, reset flows)
 
     It intentionally stays very small and focuses on three operations:
 
@@ -35,11 +33,9 @@ class EmailPasswordAuth:
         *,
         user_service: UserService,
         session_service: SessionService,
-        token_service: TokenService,
     ) -> None:
         self._user_service = user_service
         self._session_service = session_service
-        self._token_service = token_service
 
     # ------------------------------------------------------------------
     # Core operations
@@ -134,10 +130,8 @@ def create_email_password_auth(config: AuthConfig) -> EmailPasswordAuth:
         access_token_expires_in_minutes=config.access_token_expires_in,
         refresh_token_expires_in_minutes=config.refresh_token_expires_in,
     )
-    token_service = TokenService(config.database)
 
     return EmailPasswordAuth(
         user_service=user_service,
         session_service=session_service,
-        token_service=token_service,
     )
