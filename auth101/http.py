@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, overload
+from typing import TYPE_CHECKING, Any, overload
+
+if TYPE_CHECKING:
+    from .config import AuthConfig
 
 # HttpOnly cookie names (no config params)
-COOKIE_ACCESS = "auth101_access"
-COOKIE_REFRESH = "auth101_refresh"
+COOKIE_SESSION = "auth101_session"
 
 
 def parse_cookie(cookie_header: str | None) -> dict[str, str]:
@@ -24,23 +26,19 @@ def parse_cookie(cookie_header: str | None) -> dict[str, str]:
 
 
 def make_session_cookies(
-    access_token: str,
-    refresh_token: str,
-    access_expires_minutes: int,
-    refresh_expires_minutes: int,
+    session_token: str,
+    session_expires_minutes: int,
 ) -> list[tuple[str, str, int]]:
-    """Return list of (name, value, max_age_seconds) for access and refresh cookies."""
+    """Return list of (name, value, max_age_seconds) for session cookie."""
     return [
-        (COOKIE_ACCESS, access_token, access_expires_minutes * 60),
-        (COOKIE_REFRESH, refresh_token, refresh_expires_minutes * 60),
+        (COOKIE_SESSION, session_token, session_expires_minutes * 60),
     ]
 
 
 def clear_session_cookies() -> list[tuple[str, str, int]]:
-    """Return list of (name, value, max_age) to clear access and refresh cookies."""
+    """Return list of (name, value, max_age) to clear session cookie."""
     return [
-        (COOKIE_ACCESS, "", 0),
-        (COOKIE_REFRESH, "", 0),
+        (COOKIE_SESSION, "", 0),
     ]
 
 
@@ -62,14 +60,12 @@ def _set_cookie_value(name: str, value: str, max_age: int) -> str:
 
 
 def session_cookie_headers(
-    access_token: str,
-    refresh_token: str,
-    config: Any,
+    session_token: str,
+    config: AuthConfig,
 ) -> list[tuple[str, str]]:
     """Build Set-Cookie headers for a new session from config TTLs."""
-    access_exp = getattr(config, "access_token_expires_in", 60)
-    refresh_exp = getattr(config, "refresh_token_expires_in", 60 * 24 * 7)
-    tuples = make_session_cookies(access_token, refresh_token, access_exp, refresh_exp)
+    session_exp = getattr(config, "session_expires_in_minutes", 60)
+    tuples = make_session_cookies(session_token, session_exp)
     return cookie_tuples_to_headers(tuples)
 
 

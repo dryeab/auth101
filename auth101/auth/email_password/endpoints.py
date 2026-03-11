@@ -5,8 +5,7 @@ from typing import TYPE_CHECKING, Any
 from ...context import Context
 from ...endpoint_registry import Route
 from ...http import (
-    COOKIE_ACCESS,
-    COOKIE_REFRESH,
+    COOKIE_SESSION,
     APIError,
     AuthResponse,
     clear_session_cookies,
@@ -15,7 +14,6 @@ from ...http import (
     parse_cookie,
     session_cookie_headers,
 )
-from ...services.user_service import UserAlreadyHasEmailPasswordError
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
@@ -38,14 +36,12 @@ def register_email_password_endpoints(auth: Auth101) -> None:
                 name=name,
                 image=(body.get("image") or "").strip(),
             )
-        except UserAlreadyHasEmailPasswordError as e:
+        except Exception as e:
             raise APIError.bad_request(str(e)) from e
         return AuthResponse(
             status=200,
-            body=json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(
-                result["access_token"], result["refresh_token"], auth.config
-            ),
+            body=json_safe({"user": result["user"]}),
+            headers=session_cookie_headers(result["session"].token, auth.config),
         )
 
     async def sign_in_email_handler(ctx: Context) -> AuthResponse:
@@ -59,53 +55,41 @@ def register_email_password_endpoints(auth: Auth101) -> None:
             raise APIError.unauthorized("Invalid credentials")
         return AuthResponse(
             status=200,
-            body=json_safe({"user": result["user"], "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(
-                result["access_token"], result["refresh_token"], auth.config
-            ),
+            body=json_safe({"user": result["user"]}),
+            headers=session_cookie_headers(result["session"].token, auth.config),
         )
 
-    async def get_session_handler(ctx: Context) -> dict[str, Any]:
+    async def get_authenticated_user_handler(ctx: Context) -> dict[str, Any]:
         token = None
         if ctx.headers:
             cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))
-            token = cookies.get(COOKIE_ACCESS)
+            token = cookies.get(COOKIE_SESSION)
             if not token:
                 auth_header = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
                 if auth_header and auth_header.startswith("Bearer "):
                     token = auth_header[7:].strip()
         if not token:
             raise APIError.unauthorized("Missing or invalid Authorization header or cookie")
-        user = await auth.email_password._session_service.get_user_for_access_token(token)
+
+        user = await auth.email_password.get_authenticated_user(token)
         if user is None:
             raise APIError.unauthorized("Invalid or expired token")
         return json_safe({"user": user})
 
-    async def refresh_handler(ctx: Context) -> AuthResponse:
-        refresh_token = None
+    async def sign_out_handler(ctx: Context) -> AuthResponse:
+        """Clear session cookies via Set-Cookie headers (idempotent, no auth required)."""
+        token = None
         if ctx.headers:
             cookies = parse_cookie(ctx.headers.get("Cookie") or ctx.headers.get("cookie"))
-            refresh_token = cookies.get(COOKIE_REFRESH)
-        if not refresh_token and ctx.body:
-            refresh_token = (ctx.body or {}).get("refresh_token") or ""
-        if not refresh_token:
-            raise APIError.bad_request("refresh_token required (cookie or body)")
-        result = await auth.email_password._session_service.refresh_session(refresh_token)
-        if result is None:
-            raise APIError.unauthorized("Invalid or expired refresh token")
-        user = await auth.email_password._user_service.get_user_by_id(result["session"].user_id)
-        if user is None:
-            raise APIError.unauthorized("User not found")
-        return AuthResponse(
-            status=200,
-            body=json_safe({"user": user, "expires_in": result["expires_in"]}),
-            headers=session_cookie_headers(
-                result["access_token"], result["refresh_token"], auth.config
-            ),
-        )
+            token = cookies.get(COOKIE_SESSION)
+            if not token:
+                auth_header = ctx.headers.get("Authorization") or ctx.headers.get("authorization")
+                if auth_header and auth_header.startswith("Bearer "):
+                    token = auth_header[7:].strip()
 
-    async def sign_out_handler(ctx: Context) -> AuthResponse:
-        """Clear session cookies via Set-Cookie headers."""
+        if token:
+            await auth.email_password.sign_out(token)
+
         return AuthResponse(
             status=200,
             body={"success": True},
@@ -119,7 +103,6 @@ def register_email_password_endpoints(auth: Auth101) -> None:
         "sign_in_email", Route("/sign-in/email", "POST", sign_in_email_handler)
     )
     auth.endpoint_registry.register_core(
-        "get_session", Route("/session", "GET", get_session_handler)
+        "get_authenticated_user", Route("/me", "GET", get_authenticated_user_handler)
     )
-    auth.endpoint_registry.register_core("refresh", Route("/refresh", "POST", refresh_handler))
     auth.endpoint_registry.register_core("sign_out", Route("/sign-out", "POST", sign_out_handler))

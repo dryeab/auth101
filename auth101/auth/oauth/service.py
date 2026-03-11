@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from ...http import APIError
+from ...security.tokens import generate_session_token
 from .providers import BUILTIN_OAUTH_PROVIDERS, OAuthProviderPreset
+
+if TYPE_CHECKING:
+    from ...adapters.db.base import AuthDatabaseAdapter
+    from ...config import AuthConfig
 
 
 class OAuthService:
@@ -17,13 +23,10 @@ class OAuthService:
 
     def __init__(
         self,
-        config: Any,
-        user_service: Any,
-        session_service: Any,
+        config: AuthConfig,
     ) -> None:
         self._config = config
-        self._user_service = user_service
-        self._session_service = session_service
+        self._db: AuthDatabaseAdapter = config.database
 
     # Optional OAuth authorize query params (e.g. prompt=select_account) from provider config
     _EXTRA_AUTHORIZE_PARAMS = ("prompt", "login_hint", "hd")
@@ -102,35 +105,42 @@ class OAuthService:
         kwargs = _userinfo_to_kwargs(preset, userinfo)
         email = (kwargs.get("email") or "").strip().lower()
 
-        account = await self._user_service.get_account(provider_id, provider_user_id)
-        if account:
-            user = await self._user_service.get_user_by_id(account.user_id)
-            if not user:
-                raise APIError.unauthorized("User not found")
-        else:
-            if not email:
-                raise APIError.bad_request("Provider did not return an email")
-            user = await self._user_service.get_user_by_email(email)
-            if not user:
-                user = await self._user_service.create_user(
-                    email=email,
-                    password=None,
-                    name=kwargs.get("name", ""),
-                    image=kwargs.get("image", ""),
-                    email_verified=kwargs.get("email_verified", True),
-                )
-            await self._user_service.link_social_account(
-                provider_id=provider_id,
-                account_id=provider_user_id,
-                user_id=user.id,
-                access_token=tokens.get("access_token"),
-                refresh_token=tokens.get("refresh_token"),
-                scope=tokens.get("scope"),
+        user = await self._db.users.get_by_email(email)
+        if not user:
+            user = await self._db.users.create(
+                {
+                    "email": email,
+                    "name": kwargs.get("name", ""),
+                    "image": kwargs.get("image", ""),
+                }
             )
-        session_data = await self._session_service.create_session(
-            user, ip_address=ip_address, user_agent=user_agent
+
+        account = await self._db.accounts.get_by_user_and_provider(user.id, provider_id)
+        if not account:
+            account = await self._db.accounts.create(
+                {
+                    "user_id": user.id,
+                    "provider_id": provider_id,
+                    "provider_user_id": provider_user_id,
+                    "access_token": tokens.get("access_token"),
+                    "refresh_token": tokens.get("refresh_token"),
+                    "scope": tokens.get("scope"),
+                    "id_token": tokens.get("id_token"),
+                }
+            )
+
+        session_exp_minutes = getattr(self._config, "session_expires_in_minutes", 60)
+        expires_at = datetime.now(UTC) + timedelta(minutes=session_exp_minutes)
+        session = await self._db.sessions.create(
+            {
+                "user_id": user.id,
+                "token": generate_session_token(),
+                "expires_at": expires_at,
+                "ip_address": ip_address,
+                "user_agent": user_agent,
+            }
         )
-        return {"user": user, **session_data}
+        return {"user": user, "session": session}
 
 
 def _userinfo_to_kwargs(preset: OAuthProviderPreset, raw: dict[str, Any]) -> dict[str, Any]:

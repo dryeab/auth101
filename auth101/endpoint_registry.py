@@ -15,8 +15,7 @@ CORE_ENDPOINT_NAMES = frozenset(
     {
         "sign_up_email",
         "sign_in_email",
-        "get_session",
-        "refresh",
+        "get_authenticated_user",
         "sign_out",
     }
 )
@@ -25,13 +24,12 @@ CORE_ENDPOINT_NAMES = frozenset(
 DEFAULT_CORE_PATHS: dict[str, tuple[str, str]] = {
     "sign_up_email": ("POST", "/sign-up/email"),
     "sign_in_email": ("POST", "/sign-in/email"),
-    "get_session": ("GET", "/session"),
-    "refresh": ("POST", "/refresh"),
+    "get_authenticated_user": ("GET", "/me"),
     "sign_out": ("POST", "/sign-out"),
 }
 
 # Stable order for core slots (resolution order for find_route).
-CORE_ORDER = ("sign_up_email", "sign_in_email", "get_session", "refresh", "sign_out")
+CORE_ORDER = ("sign_up_email", "sign_in_email", "get_authenticated_user", "sign_out")
 
 
 class Route:

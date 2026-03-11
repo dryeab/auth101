@@ -14,7 +14,7 @@ from auth101.adapters.db.sqlalchemy import SQLAlchemyAdapter
 from auth101.auth.email_password.service import EmailPasswordAuth
 from auth101.config import AuthConfig
 from auth101.endpoint_registry import Route
-from auth101.http import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
+from auth101.http import COOKIE_SESSION, AuthRequest
 from auth101.plugins.base import Auth101Plugin
 from auth101.plugins.schema import normalize_plugin_schema
 
@@ -38,8 +38,7 @@ async def make_auth(
     config = AuthConfig(
         database=adapter,
         secret="test-secret-key-change-me-in-production",
-        access_token_expires_in=60,
-        refresh_token_expires_in=60 * 24 * 7,
+        session_expires_in_minutes=60,
     )
     auth = Auth101(config=config)
     return auth, adapter
@@ -75,22 +74,20 @@ def test_email_password_returns_same_instance() -> None:
 # ---------------------------------------------------------------------------
 
 
-async def test_sign_up_returns_user_and_tokens() -> None:
-    """Sign up creates a user and returns user, access_token, refresh_token, expires_in."""
+async def test_sign_up_returns_user_and_session() -> None:
+    """Sign up creates a user and returns user and session."""
     auth, adapter = await make_auth()
     result = await auth.email_password.sign_up(
         email="alice@example.com",
         password="secure-password",
     )
     assert "user" in result
-    assert "access_token" in result
-    assert "refresh_token" in result
-    assert "expires_in" in result
     assert result["user"].email == "alice@example.com"
     assert result["user"].name == ""
-    assert len(result["access_token"]) > 0
-    assert len(result["refresh_token"]) > 0
-    assert isinstance(result["expires_in"], (int, float))
+    assert "session" in result
+    session = result["session"]
+    assert session.user_id == result["user"].id
+    assert isinstance(session.token, str) and session.token
 
 
 async def test_sign_up_duplicate_email_raises() -> None:
@@ -100,21 +97,20 @@ async def test_sign_up_duplicate_email_raises() -> None:
         email="bob@example.com",
         password="password1",
     )
-    with pytest.raises(ValueError, match="user with this email already exists"):
+    with pytest.raises(ValueError, match="User already has an email/password account"):
         await auth.email_password.sign_up(
             email="bob@example.com",
             password="password2",
         )
 
 
-async def test_sign_up_with_name_and_extra() -> None:
-    """Sign up with name and extra stores them on the user."""
+async def test_sign_up_with_name() -> None:
+    """Sign up with name stores it on the user."""
     auth, adapter = await make_auth()
     result = await auth.email_password.sign_up(
         email="named@example.com",
         password="pass",
         name="Named User",
-        extra={"role": "admin"},
     )
     assert result["user"].name == "Named User"
     assert result["user"].email == "named@example.com"
@@ -126,7 +122,7 @@ async def test_sign_up_with_name_and_extra() -> None:
 
 
 async def test_sign_in_success_after_sign_up() -> None:
-    """After sign up, sign in with same credentials returns user and tokens."""
+    """After sign up, sign in with same credentials returns user and session."""
     auth, adapter = await make_auth()
     await auth.email_password.sign_up(
         email="signin@example.com",
@@ -138,8 +134,9 @@ async def test_sign_in_success_after_sign_up() -> None:
     )
     assert result is not None
     assert result["user"].email == "signin@example.com"
-    assert "access_token" in result
-    assert "refresh_token" in result
+    assert "session" in result
+    assert result["session"].user_id == result["user"].id
+    assert isinstance(result["session"].token, str) and result["session"].token
 
 
 async def test_sign_in_wrong_password_returns_none() -> None:
@@ -167,46 +164,12 @@ async def test_sign_in_unknown_email_returns_none() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Validate credentials
+# HTTP handle_request: session cookie (no tokens in body)
 # ---------------------------------------------------------------------------
 
 
-async def test_validate_credentials_success() -> None:
-    """validate_credentials returns User when email/password match."""
-    auth, adapter = await make_auth()
-    await auth.email_password.sign_up(
-        email="validate@example.com",
-        password="secret",
-    )
-    user = await auth.email_password.validate_credentials(
-        email="validate@example.com",
-        password="secret",
-    )
-    assert user is not None
-    assert user.email == "validate@example.com"
-
-
-async def test_validate_credentials_wrong_password_returns_none() -> None:
-    """validate_credentials returns None when password is wrong."""
-    auth, adapter = await make_auth()
-    await auth.email_password.sign_up(
-        email="val2@example.com",
-        password="right",
-    )
-    user = await auth.email_password.validate_credentials(
-        email="val2@example.com",
-        password="wrong",
-    )
-    assert user is None
-
-
-# ---------------------------------------------------------------------------
-# HTTP handle_request: cookies only (no tokens in body)
-# ---------------------------------------------------------------------------
-
-
-async def test_sign_up_via_handle_request_sets_cookies_and_omits_tokens_from_body() -> None:
-    """POST /sign-up/email returns user and expires_in in body; tokens only in Set-Cookie."""
+async def test_sign_up_via_handle_request_sets_cookie_and_omits_tokens_from_body() -> None:
+    """POST /sign-up/email returns user in body; session token only in Set-Cookie."""
     auth, _ = await make_auth()
     req = AuthRequest(
         method="POST",
@@ -217,19 +180,17 @@ async def test_sign_up_via_handle_request_sets_cookies_and_omits_tokens_from_bod
     assert resp.status == 200
     assert "user" in resp.body
     assert resp.body["user"]["email"] == "cookieuser@example.com"
-    assert "expires_in" in resp.body
     assert "access_token" not in resp.body
     assert "refresh_token" not in resp.body
     assert isinstance(resp.headers, list)
     set_cookies = [v for k, v in resp.headers if k == "Set-Cookie"]
-    assert len(set_cookies) == 2
+    assert len(set_cookies) == 1
     cookie_strs = " ".join(set_cookies)
-    assert COOKIE_ACCESS in cookie_strs
-    assert COOKIE_REFRESH in cookie_strs
+    assert COOKIE_SESSION in cookie_strs
 
 
-async def test_sign_in_via_handle_request_sets_cookies_and_omits_tokens_from_body() -> None:
-    """POST /sign-in/email returns user and expires_in in body; tokens only in Set-Cookie."""
+async def test_sign_in_via_handle_request_sets_cookie_and_omits_tokens_from_body() -> None:
+    """POST /sign-in/email returns user in body; session token only in Set-Cookie."""
     auth, _ = await make_auth()
     await auth.email_password.sign_up(email="signincookie@example.com", password="mypass")
     req = AuthRequest(
@@ -240,19 +201,17 @@ async def test_sign_in_via_handle_request_sets_cookies_and_omits_tokens_from_bod
     resp = await auth.handle_request(req)
     assert resp.status == 200
     assert "user" in resp.body
-    assert "expires_in" in resp.body
     assert "access_token" not in resp.body
     assert "refresh_token" not in resp.body
     assert isinstance(resp.headers, list)
     set_cookies = [v for k, v in resp.headers if k == "Set-Cookie"]
-    assert len(set_cookies) == 2
+    assert len(set_cookies) == 1
     cookie_strs = " ".join(set_cookies)
-    assert COOKIE_ACCESS in cookie_strs
-    assert COOKIE_REFRESH in cookie_strs
+    assert COOKIE_SESSION in cookie_strs
 
 
-async def test_get_session_accepts_cookie() -> None:
-    """GET /session with auth cookie returns user (no Bearer required)."""
+async def test_get_me_accepts_cookie() -> None:
+    """GET /me with session cookie returns user (no Bearer required)."""
     auth, _ = await make_auth()
     sign_up_req = AuthRequest(
         method="POST",
@@ -263,63 +222,25 @@ async def test_get_session_accepts_cookie() -> None:
     assert sign_up_resp.status == 200
     assert isinstance(sign_up_resp.headers, list)
     set_cookie_vals = [v for k, v in sign_up_resp.headers if k == "Set-Cookie"]
-    access_value = None
+    session_value = None
     for val in set_cookie_vals:
-        if val.startswith(COOKIE_ACCESS + "="):
-            access_value = val.split(";")[0].split("=", 1)[1]
+        if val.startswith(COOKIE_SESSION + "="):
+            session_value = val.split(";")[0].split("=", 1)[1]
             break
-    assert access_value is not None
-    session_req = AuthRequest(
+    assert session_value is not None
+    me_req = AuthRequest(
         method="GET",
-        path="/session",
-        headers={"Cookie": f"{COOKIE_ACCESS}={access_value}"},
+        path="/me",
+        headers={"Cookie": f"{COOKIE_SESSION}={session_value}"},
     )
-    session_resp = await auth.handle_request(session_req)
-    assert session_resp.status == 200
-    assert "user" in session_resp.body
-    assert session_resp.body["user"]["email"] == "sessioncookie@example.com"
+    me_resp = await auth.handle_request(me_req)
+    assert me_resp.status == 200
+    assert "user" in me_resp.body
+    assert me_resp.body["user"]["email"] == "sessioncookie@example.com"
 
 
-async def test_refresh_via_handle_request_accepts_cookie_and_returns_new_cookies() -> None:
-    """POST /refresh with refresh cookie returns user and expires_in; new tokens only in Set-Cookie."""
-    auth, _ = await make_auth()
-    sign_up_req = AuthRequest(
-        method="POST",
-        path="/sign-up/email",
-        body={"email": "refreshcookie@example.com", "password": "pass"},
-    )
-    sign_up_resp = await auth.handle_request(sign_up_req)
-    assert sign_up_resp.status == 200
-    assert isinstance(sign_up_resp.headers, list)
-    set_cookie_vals = [v for k, v in sign_up_resp.headers if k == "Set-Cookie"]
-    refresh_value = None
-    for val in set_cookie_vals:
-        if val.startswith(COOKIE_REFRESH + "="):
-            refresh_value = val.split(";")[0].split("=", 1)[1]
-            break
-    assert refresh_value is not None
-    refresh_req = AuthRequest(
-        method="POST",
-        path="/refresh",
-        body={},
-        headers={"Cookie": f"{COOKIE_REFRESH}={refresh_value}"},
-    )
-    refresh_resp = await auth.handle_request(refresh_req)
-    assert refresh_resp.status == 200
-    assert "user" in refresh_resp.body
-    assert "expires_in" in refresh_resp.body
-    assert "access_token" not in refresh_resp.body
-    assert "refresh_token" not in refresh_resp.body
-    assert isinstance(refresh_resp.headers, list)
-    set_cookies = [v for k, v in refresh_resp.headers if k == "Set-Cookie"]
-    assert len(set_cookies) == 2
-    cookie_strs = " ".join(set_cookies)
-    assert COOKIE_ACCESS in cookie_strs
-    assert COOKIE_REFRESH in cookie_strs
-
-
-async def test_sign_out_clears_cookies() -> None:
-    """POST /sign-out returns 200 with cookies that clear the session."""
+async def test_sign_out_clears_cookie() -> None:
+    """POST /sign-out returns 200 with cookie that clears the session."""
     auth, _ = await make_auth()
     req = AuthRequest(method="POST", path="/sign-out", body={})
     resp = await auth.handle_request(req)
@@ -327,12 +248,11 @@ async def test_sign_out_clears_cookies() -> None:
     assert resp.body.get("success") is True
     assert isinstance(resp.headers, list)
     set_cookies = [v for k, v in resp.headers if k == "Set-Cookie"]
-    assert len(set_cookies) == 2
+    assert len(set_cookies) == 1
     for val in set_cookies:
         assert "Max-Age=0" in val
     cookie_strs = " ".join(set_cookies)
-    assert COOKIE_ACCESS in cookie_strs
-    assert COOKIE_REFRESH in cookie_strs
+    assert COOKIE_SESSION in cookie_strs
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +274,8 @@ async def test_sign_up_sign_in() -> None:
     )
     assert result2 is not None
     assert result2["user"].email == "alias@example.com"
+    assert "session" in result2
+    assert result2["session"].user_id == result2["user"].id
 
 
 # ---------------------------------------------------------------------------

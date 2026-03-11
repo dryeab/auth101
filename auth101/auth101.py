@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from .auth.email_password.endpoints import register_email_password_endpoints
-from .auth.email_password.service import create_email_password_auth
+from .auth.email_password.service import EmailPasswordAuth
 from .auth.oauth.endpoints import register_oauth_endpoints
 from .config import AuthConfig
 from .endpoint_registry import EndpointRegistry
@@ -32,7 +32,7 @@ class Auth101:
         self.endpoint_registry = EndpointRegistry()
         self.plugin_manager = PluginManager()
 
-        self.email_password = create_email_password_auth(self.config)
+        self.email_password = EmailPasswordAuth(self.config)
 
         self._register_request_hooks()
         self._register_builtin_endpoints()

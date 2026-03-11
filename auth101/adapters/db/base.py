@@ -61,6 +61,11 @@ class SessionRepository(ABC):
         pass
 
     @abstractmethod
+    async def get_by_token(self, token: str) -> Session | None:
+        """Return the session with the given token, or None if not found."""
+        pass
+
+    @abstractmethod
     async def delete(self, session_id: str) -> None:
         """Delete the session with the given id."""
         pass
@@ -77,16 +82,16 @@ class SessionRepository(ABC):
 
 
 class AccountRepository(ABC):
-    """Abstract interface for account persistence (link provider account, get, list by user)."""
+    """Abstract interface for account persistence (create, get by user and provider, list by user)."""
 
     @abstractmethod
-    async def link(self, data: dict[str, Any]) -> Account:
-        """Link an account (e.g. email/password or OAuth) to a user. Returns the Account."""
+    async def create(self, data: dict[str, Any]) -> Account:
+        """Create an account from the given data. Returns the Account."""
         pass
 
     @abstractmethod
-    async def get(self, provider: str, provider_account_id: str) -> Account | None:
-        """Return the account for the given provider and provider account id, or None."""
+    async def get_by_user_and_provider(self, user_id: str, provider_id: str) -> Account | None:
+        """Return the account for the given user and provider, or None."""
         pass
 
     @abstractmethod

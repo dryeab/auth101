@@ -1,22 +1,23 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from ...adapters.db.base import AuthDatabaseAdapter
 from ...config import AuthConfig
-from ...services.session_service import SessionService
-from ...services.user_service import UserService
+from ...security.hashing import hash_password, verify_password
+from ...security.tokens import generate_session_token
 
 if TYPE_CHECKING:
     from ...domain.user import User
+
+EMAIL_PASSWORD_PROVIDER_ID = "email_password"
 
 
 class EmailPasswordAuth:
     """High-level email/password authentication built on core services.
 
     This class composes:
-
-    - ``UserService`` for creating and looking up users
-    - ``SessionService`` for issuing access/refresh tokens backed by the session table
 
     It intentionally stays very small and focuses on three operations:
 
@@ -28,14 +29,9 @@ class EmailPasswordAuth:
     integrate them into any web framework.
     """
 
-    def __init__(
-        self,
-        *,
-        user_service: UserService,
-        session_service: SessionService,
-    ) -> None:
-        self._user_service = user_service
-        self._session_service = session_service
+    def __init__(self, config: AuthConfig) -> None:
+        self._config = config
+        self._db: AuthDatabaseAdapter = config.database
 
     # ------------------------------------------------------------------
     # Core operations
@@ -48,45 +44,50 @@ class EmailPasswordAuth:
         *,
         name: str = "",
         image: str = "",
-        email_verified: bool = False,
-        is_active: bool = True,
-        extra: dict[str, Any] | None = None,
         ip_address: str | None = None,
         user_agent: str | None = None,
-        access_expires_in_minutes: int | None = None,
-        refresh_expires_in_minutes: int | None = None,
     ) -> dict[str, Any]:
-        """Register a new user or link email/password to existing user, then create session.
+        """Register a new user with email/password, then create session.
 
-        Get-or-create: if no user exists, creates user and email/password account. If user exists
-        but has no email/password (e.g. signed up with Google), links the email/password account.
-        Returns the same dict in both cases.
+        Returns the user and session.
 
-        Raises:
-            UserAlreadyHasEmailPasswordError: if a user with this email already has an
-                email/password account (caller should use sign-in).
+        Raises ValueError: if a user with this email already exists.
         """
-        user = await self._user_service.get_user_by_email(email)
+        user = await self._db.users.get_by_email(email)
         if user is None:
-            user = await self._user_service.create_user(
-                email=email,
-                password=password,
-                name=name,
-                image=image,
-                email_verified=email_verified,
-                is_active=is_active,
-                extra=extra,
+            password_hash = hash_password(password)
+            user = await self._db.users.create(
+                {
+                    "email": email,
+                    "name": name,
+                    "image": image,
+                }
+            )
+            await self._db.accounts.create(
+                {
+                    "user_id": user.id,
+                    "provider_id": EMAIL_PASSWORD_PROVIDER_ID,
+                    "account_id": user.id,
+                    "password": password_hash,
+                }
             )
         else:
-            user = await self._user_service.add_email_password_for_existing_user(email, password)
-        session_data = await self._session_service.create_session(
-            user,
-            ip_address=ip_address,
-            user_agent=user_agent,
-            access_expires_in_minutes=access_expires_in_minutes,
-            refresh_expires_in_minutes=refresh_expires_in_minutes,
+            raise ValueError("User already has an email/password account")
+
+        # Create a new session
+        token = generate_session_token()
+        session_exp_minutes = getattr(self._config, "session_expires_in_minutes", 60)
+        expires_at = datetime.now(UTC) + timedelta(minutes=session_exp_minutes)
+        session = await self._db.sessions.create(
+            {
+                "user_id": user.id,
+                "token": token,
+                "expires_at": expires_at,
+                "ip_address": ip_address,
+                "user_agent": user_agent,
+            }
         )
-        return {"user": user, **session_data}
+        return {"user": user, "session": session}
 
     async def sign_in(
         self,
@@ -95,43 +96,56 @@ class EmailPasswordAuth:
         *,
         ip_address: str | None = None,
         user_agent: str | None = None,
-        access_expires_in_minutes: int | None = None,
-        refresh_expires_in_minutes: int | None = None,
     ) -> dict[str, Any] | None:
         """Authenticate a user with email + password and create a session.
 
         Returns the same shape as ``sign_up`` on success, or ``None`` if the
         credentials are invalid.
         """
-        user = await self._user_service.verify_password(email, password)
+        user = await self._db.users.get_by_email(email)
         if user is None:
             return None
 
-        session_data = await self._session_service.create_session(
-            user,
-            ip_address=ip_address,
-            user_agent=user_agent,
-            access_expires_in_minutes=access_expires_in_minutes,
-            refresh_expires_in_minutes=refresh_expires_in_minutes,
+        account = await self._db.accounts.get_by_user_and_provider(
+            user.id, EMAIL_PASSWORD_PROVIDER_ID
         )
-        return {"user": user, **session_data}
+        if account is None:
+            return None
+        if account.password is None:
+            return None
+        if not verify_password(password, account.password):
+            return None
 
-    async def validate_credentials(self, email: str, password: str) -> User | None:
-        """Validate email + password and return the corresponding ``User`` or ``None``."""
-        return await self._user_service.verify_password(email, password)
+        token = generate_session_token()
+        session_exp_minutes = getattr(self._config, "session_expires_in_minutes", 60)
+        expires_at = datetime.now(UTC) + timedelta(minutes=session_exp_minutes)
+        session = await self._db.sessions.create(
+            {
+                "user_id": user.id,
+                "token": token,
+                "expires_at": expires_at,
+                "ip_address": ip_address,
+                "user_agent": user_agent,
+            }
+        )
+        return {"user": user, "session": session}
 
+    async def sign_out(self, token: str) -> None:
+        session = await self._db.sessions.get_by_token(token)
+        if session is None:
+            return
+        await self._db.sessions.delete(session.id)
 
-def create_email_password_auth(config: AuthConfig) -> EmailPasswordAuth:
-    """Wire up core services from an AuthConfig object."""
-    user_service = UserService(config.database)
-    session_service = SessionService(
-        config.database,
-        secret_key=config.secret,
-        access_token_expires_in_minutes=config.access_token_expires_in,
-        refresh_token_expires_in_minutes=config.refresh_token_expires_in,
-    )
+    async def get_authenticated_user(self, token: str) -> User | None:
+        session = await self._db.sessions.get_by_token(token)
+        if session is None:
+            return None
 
-    return EmailPasswordAuth(
-        user_service=user_service,
-        session_service=session_service,
-    )
+        expires_at = session.expires_at
+        now = datetime.now(UTC)
+        expires_at_cmp = expires_at.replace(tzinfo=UTC) if expires_at.tzinfo is None else expires_at
+
+        if expires_at_cmp < now:
+            return None
+
+        return await self._db.users.get_by_id(session.user_id)

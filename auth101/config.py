@@ -21,10 +21,9 @@ class AuthConfig:
 
     Attributes:
         database: Implementation of ``AuthDatabaseAdapter`` (e.g. SQLAlchemy adapter).
-        secret: Secret key for signing JWT access/refresh tokens.
+        secret: Secret key for signing session tokens.
         base_url: Base URL of the auth API (e.g. http://localhost:8000/api/auth).
-        access_token_expires_in: Access token lifetime in minutes.
-        refresh_token_expires_in: Refresh token lifetime in minutes.
+        session_expires_in_minutes: Session lifetime in minutes.
         plugins: List of Auth101Plugin instances to load.
         hooks: Optional request-scoped before/after hooks. Hooks instance or dict with "before"/"after" lists.
         social_providers: Optional dict of provider_id -> {client_id, client_secret, ...} for OAuth.
@@ -35,8 +34,7 @@ class AuthConfig:
     database: AuthDatabaseAdapter
     secret: str
     base_url: str = ""
-    access_token_expires_in: int = 60
-    refresh_token_expires_in: int = 60 * 24 * 7
+    session_expires_in_minutes: int = 60
     plugins: list[Auth101Plugin] = field(default_factory=list)
     hooks: HooksDict | None = None
     social_providers: dict[str, dict[str, str]] = field(default_factory=dict)

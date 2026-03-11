@@ -9,7 +9,7 @@ from unittest.mock import patch
 from auth101 import Auth101
 from auth101.adapters.db.sqlalchemy import SQLAlchemyAdapter
 from auth101.config import AuthConfig
-from auth101.http import COOKIE_ACCESS, COOKIE_REFRESH, AuthRequest
+from auth101.http import COOKIE_SESSION, AuthRequest
 
 
 def _unique_memory_url() -> str:
@@ -146,12 +146,11 @@ def test_oauth_callback_exchanges_code_creates_user_and_redirects() -> None:
         assert "refresh_token=" not in location
         assert "expires_in=" not in location
 
-        # Tokens are set via Set-Cookie headers (service sets its own cookies)
+        # Session token is set via Set-Cookie headers (service sets its own cookies)
         set_cookies = [v for k, v in resp2.headers if k == "Set-Cookie"]
-        assert len(set_cookies) == 2
+        assert len(set_cookies) == 1
         cookie_strs = " ".join(set_cookies)
-        assert COOKIE_ACCESS in cookie_strs
-        assert COOKIE_REFRESH in cookie_strs
+        assert COOKIE_SESSION in cookie_strs
 
         # 3) User was created
         users = await adapter.users.get_by_email("oauth-user@example.com")

@@ -314,6 +314,16 @@ class SQLAlchemySessionRepository(SessionRepository):
 
         return await _run_in_thread(op)
 
+    async def get_by_token(self, token: str) -> Session | None:
+        def op() -> Session | None:
+            with self._engine.begin() as conn:
+                row = conn.execute(select(self._table).where(self._table.c.token == token)).first()
+            if not row:
+                return None
+            return self._row_to_session(row)
+
+        return await _run_in_thread(op)
+
     async def delete(self, session_id: str) -> None:
         def op() -> None:
             with self._engine.begin() as conn:
@@ -359,13 +369,17 @@ class SQLAlchemyAccountRepository(AccountRepository):
             updated_at=m.get("updated_at"),
         )
 
-    async def link(self, data: dict[str, Any]) -> Account:
+    async def create(self, data: dict[str, Any]) -> Account:
         def op() -> Account:
             now = datetime.now(UTC)
-            account_id = data.get("id") or str(uuid.uuid4())
+            row_id = data.get("id") or str(uuid.uuid4())
             values = {
-                "id": account_id,
-                "account_id": data["account_id"],
+                "id": row_id,
+                "account_id": (
+                    data.get("account_id")
+                    or data.get("provider_user_id")
+                    or str(data.get("user_id") or "")
+                ),
                 "provider_id": data["provider_id"],
                 "user_id": data["user_id"],
                 "password": data.get("password"),
@@ -380,9 +394,22 @@ class SQLAlchemyAccountRepository(AccountRepository):
             }
             with self._engine.begin() as conn:
                 conn.execute(insert(self._table).values(**values))
+                row = conn.execute(select(self._table).where(self._table.c.id == row_id)).first()
+            return self._row_to_account(row)
+
+        return await _run_in_thread(op)
+
+    async def get_by_user_and_provider(self, user_id: str, provider_id: str) -> Account | None:
+        def op() -> Account | None:
+            with self._engine.begin() as conn:
                 row = conn.execute(
-                    select(self._table).where(self._table.c.id == account_id)
+                    select(self._table).where(
+                        self._table.c.user_id == user_id,
+                        self._table.c.provider_id == provider_id,
+                    )
                 ).first()
+            if not row:
+                return None
             return self._row_to_account(row)
 
         return await _run_in_thread(op)

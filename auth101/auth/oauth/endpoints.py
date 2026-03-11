@@ -24,11 +24,8 @@ def register_oauth_endpoints(auth: Auth101) -> None:
     if not social:
         return
 
-    oauth_service = OAuthService(
-        config=config,
-        user_service=auth.email_password._user_service,
-        session_service=auth.email_password._session_service,
-    )
+    oauth_service = OAuthService(config=config)
+
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")
     frontend_default = getattr(config, "frontend_callback_default", "") or ""
 
@@ -90,10 +87,10 @@ def register_oauth_endpoints(auth: Auth101) -> None:
             )
             frontend_callback = (query.get("frontend_callback") or frontend_default or "/").strip()
             redirect_url = frontend_callback or "/"
-            at = result.get("access_token")
-            rt = result.get("refresh_token")
+            session = result.get("session")
+            assert session is not None, "oauth service must return session"
             headers_list = [("Location", redirect_url)] + session_cookie_headers(
-                at or "", rt or "", config
+                session.token, config
             )
             return AuthResponse(status=302, headers=headers_list, body=None)
 
