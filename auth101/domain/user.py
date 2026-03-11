@@ -1,28 +1,17 @@
-"""User entity (no password on user; credentials in account table)."""
+"""User entity"""
 
-import uuid
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from typing import Any
-
-
-def _now_utc() -> datetime:
-    return datetime.now(UTC)
+from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass
 class User:
-    """User model.
+    """Application user containing identity and profile information."""
 
-    Passwords and OAuth credentials live in the account table (providerId "email_password" etc.).
-    """
-
-    id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    name: str = ""
-    email: str = ""
-    email_verified: bool = False
-    image: str = ""
-    is_active: bool = True
-    created_at: datetime = field(default_factory=_now_utc)
-    updated_at: datetime = field(default_factory=_now_utc)
-    extra: dict[str, Any] = field(default_factory=dict)
+    id: str  # Unique identifier for each user.
+    name: str  # User's chosen display name.
+    email: str  # User's email address for communication and login.
+    image: str  # User's image URL.
+    created_at: datetime  # Timestamp of when the user account was created.
+    updated_at: datetime  # Timestamp of the last update to the user's information.
+    email_verified: bool = False  # Whether the user's email is verified.

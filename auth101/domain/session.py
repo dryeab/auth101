@@ -1,4 +1,4 @@
-"""Session entity (token, expiresAt, userId, ipAddress, userAgent)."""
+"""Session entity"""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -6,13 +6,13 @@ from datetime import datetime
 
 @dataclass
 class Session:
-    """Stored session. token is the session/refresh identifier (we use jti as token)."""
+    """Represents an authenticated user session for making authenticated requests until it expires or is revoked."""
 
-    id: str
-    token: str  # unique session token (same as jti for refresh flow)
-    expires_at: datetime
-    user_id: str
-    ip_address: str | None = None
-    user_agent: str | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    id: str  # Unique identifier for each session.
+    user_id: str  # The ID of the user.
+    token: str  # The unique session token.
+    expires_at: datetime  # The time when the session expires.
+    ip_address: str | None = None  # The IP address of the device.
+    user_agent: str | None = None  # The user agent information of the device.
+    created_at: datetime | None = None  # Timestamp of when the session was created.
+    updated_at: datetime | None = None  # Timestamp of when the session was updated.

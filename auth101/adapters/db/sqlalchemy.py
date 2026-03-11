@@ -178,10 +178,8 @@ class SQLAlchemyUserRepository(UserRepository):
             email=str(m.get("email", "") or ""),
             email_verified=bool(m.get("email_verified", False)),
             image=str(m.get("image", "") or ""),
-            is_active=bool(m.get("is_active", True)),
             created_at=m.get("created_at") or datetime.now(UTC),
             updated_at=m.get("updated_at") or datetime.now(UTC),
-            extra={},
         )
 
     async def create(self, data: dict[str, Any]) -> User:
