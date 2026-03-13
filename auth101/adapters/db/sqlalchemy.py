@@ -481,24 +481,25 @@ class SQLAlchemyTokenRepository(TokenRepository):
 
         return await _run_in_thread(op)
 
-    async def use(self, identifier: str, token: str) -> Verification | None:
+    async def get_by_identifier_and_value(self, identifier: str, value: str) -> Verification | None:
         def op() -> Verification | None:
             with self._engine.begin() as conn:
                 row = conn.execute(
                     select(self._table).where(
                         self._table.c.identifier == identifier,
-                        self._table.c.value == token,
+                        self._table.c.value == value,
                     )
                 ).first()
-                if not row:
-                    return None
-                verification = self._row_to_verification(row)
-                if verification.expires_at < datetime.now(UTC):
-                    # Expired; delete and return None
-                    conn.execute(delete(self._table).where(self._table.c.id == verification.id))
-                    return None
-                conn.execute(delete(self._table).where(self._table.c.id == verification.id))
-            return verification
+            if not row:
+                return None
+            return self._row_to_verification(row)
+
+        return await _run_in_thread(op)
+
+    async def delete(self, verification_id: str) -> None:
+        def op() -> None:
+            with self._engine.begin() as conn:
+                conn.execute(delete(self._table).where(self._table.c.id == verification_id))
 
         return await _run_in_thread(op)
 

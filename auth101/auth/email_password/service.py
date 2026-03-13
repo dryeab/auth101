@@ -72,7 +72,7 @@ class EmailPasswordAuth:
                 }
             )
         else:
-            raise ValueError("User already has an email/password account")
+            raise ValueError("Account with this email already exists")
 
         # Create a new session
         token = generate_session_token()

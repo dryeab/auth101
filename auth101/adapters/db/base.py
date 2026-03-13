@@ -114,8 +114,13 @@ class TokenRepository(ABC):
         pass
 
     @abstractmethod
-    async def use(self, identifier: str, token: str) -> Verification | None:
-        """Consume a token by identifier and token value. Returns the Verification or None if invalid/expired."""
+    async def get_by_identifier_and_value(self, identifier: str, value: str) -> Verification | None:
+        """Return the verification matching identifier and value, or None if not found."""
+        pass
+
+    @abstractmethod
+    async def delete(self, verification_id: str) -> None:
+        """Delete the verification by id."""
         pass
 
 

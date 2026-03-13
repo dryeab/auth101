@@ -46,7 +46,7 @@ def register_oauth_endpoints(auth: Auth101) -> None:
         callback_path = f"/oauth/callback/{provider}"
         server_redirect_uri = f"{base_url}{callback_path}"
         state = secrets.token_urlsafe(32)
-        set_state(state)
+        await set_state(state, config.database)
         url = oauth_service.get_authorize_url(provider, server_redirect_uri, state)
         body_dict: dict[str, Any] = {
             "url": url,
@@ -66,7 +66,7 @@ def register_oauth_endpoints(auth: Auth101) -> None:
             state = query.get("state")
             if not code or not state:
                 raise APIError.bad_request("code and state required")
-            if not consume_state(state):
+            if not await consume_state(state, config.database):
                 raise APIError.bad_request("Invalid or expired state")
             server_redirect_uri = f"{base_url}/oauth/callback/{provider_id}"
             tokens = await oauth_service.exchange_code(provider_id, code, server_redirect_uri)

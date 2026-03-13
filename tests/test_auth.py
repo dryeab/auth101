@@ -97,7 +97,7 @@ async def test_sign_up_duplicate_email_raises() -> None:
         email="bob@example.com",
         password="password1",
     )
-    with pytest.raises(ValueError, match="User already has an email/password account"):
+    with pytest.raises(ValueError, match="Account with this email already exists"):
         await auth.email_password.sign_up(
             email="bob@example.com",
             password="password2",
