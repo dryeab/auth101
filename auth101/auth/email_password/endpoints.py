@@ -38,6 +38,7 @@ def register_email_password_endpoints(auth: Auth101) -> None:
             )
         except Exception as e:
             raise APIError.bad_request(str(e)) from e
+
         return AuthResponse(
             status=200,
             body=json_safe({"user": result["user"]}),
