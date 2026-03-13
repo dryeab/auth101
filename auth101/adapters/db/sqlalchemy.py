@@ -55,7 +55,6 @@ def _build_user_table(metadata: MetaData, table_name: str = "users") -> Table:
         Column("email", String(255), unique=True, nullable=False, index=True),
         Column("email_verified", Boolean, nullable=False, default=False),
         Column("image", String(512), nullable=True),
-        Column("is_active", Boolean, nullable=False, default=True),
         Column("created_at", DateTime, nullable=False),
         Column("updated_at", DateTime, nullable=False),
     )
@@ -192,7 +191,6 @@ class SQLAlchemyUserRepository(UserRepository):
                 "email": data.get("email", "") or "",
                 "email_verified": bool(data.get("email_verified", False)),
                 "image": data.get("image", "") or "",
-                "is_active": bool(data.get("is_active", True)),
                 "created_at": data.get("created_at") or now,
                 "updated_at": data.get("updated_at") or now,
             }
@@ -241,7 +239,6 @@ class SQLAlchemyUserRepository(UserRepository):
                             "email": data.get("email"),
                             "email_verified": data.get("email_verified"),
                             "image": data.get("image"),
-                            "is_active": data.get("is_active"),
                             "updated_at": now,
                         }
                     )
