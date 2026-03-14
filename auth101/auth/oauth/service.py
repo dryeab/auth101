@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
@@ -11,7 +12,9 @@ from urllib.request import Request, urlopen
 
 from ...http import APIError
 from ...security.tokens import generate_session_token
+from .pkce import generate_code_challenge, generate_code_verifier
 from .providers import BUILTIN_OAUTH_PROVIDERS, OAuthProviderPreset
+from .state import set_state
 
 if TYPE_CHECKING:
     from ...adapters.db.base import AuthDatabaseAdapter
@@ -31,15 +34,26 @@ class OAuthService:
     # Optional OAuth authorize query params (e.g. prompt=select_account) from provider config
     _EXTRA_AUTHORIZE_PARAMS = ("prompt", "login_hint", "hd")
 
-    def get_authorize_url(self, provider_id: str, redirect_uri: str, state: str) -> str:
+    async def get_authorize_url(self, provider_id: str, redirect_uri: str) -> str:
         preset, creds = self._get_provider(provider_id)
+        state = secrets.token_urlsafe(32)
+        code_verifier = generate_code_verifier()
+        code_challenge = generate_code_challenge(code_verifier)
+        await set_state(
+            state,
+            code_verifier,
+            self._db,
+        )
         params = {
             "client_id": creds["client_id"],
             "redirect_uri": redirect_uri,
             "response_type": "code",
             "scope": " ".join(preset.scopes),
             "state": state,
+            "code_challenge": code_challenge,
+            "code_challenge_method": "S256",
         }
+
         for key in self._EXTRA_AUTHORIZE_PARAMS:
             value = creds.get(key)
             if value and isinstance(value, str):
@@ -58,7 +72,13 @@ class OAuthService:
             raise APIError.bad_request(f"Provider {provider_id} not configured in social_providers")
         return preset, creds
 
-    async def exchange_code(self, provider_id: str, code: str, redirect_uri: str) -> dict[str, Any]:
+    async def exchange_code(
+        self,
+        provider_id: str,
+        code: str,
+        code_verifier: str,
+        redirect_uri: str,
+    ) -> dict[str, Any]:
         preset, creds = self._get_provider(provider_id)
         data = {
             "code": code,
@@ -66,6 +86,7 @@ class OAuthService:
             "grant_type": "authorization_code",
             "client_id": creds["client_id"],
             "client_secret": creds["client_secret"],
+            "code_verifier": code_verifier,
         }
         try:
             result = await asyncio.to_thread(_http_post_form, preset.token_url, data)

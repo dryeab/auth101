@@ -101,7 +101,7 @@ def _build_verification_table(metadata: MetaData, table_name: str = "verificatio
         metadata,
         Column("id", String(36), primary_key=True),
         Column("identifier", String(255), nullable=False, index=True),
-        Column("value", String(255), nullable=False, index=True),
+        Column("value", Text, nullable=False),
         Column("expires_at", DateTime, nullable=False),
         Column("created_at", DateTime, nullable=True),
         Column("updated_at", DateTime, nullable=True),
@@ -477,6 +477,18 @@ class SQLAlchemyTokenRepository(TokenRepository):
                 row = conn.execute(
                     select(self._table).where(self._table.c.id == verification_id)
                 ).first()
+            return self._row_to_verification(row)
+
+        return await _run_in_thread(op)
+
+    async def get_by_identifier(self, identifier: str) -> Verification | None:
+        def op() -> Verification | None:
+            with self._engine.begin() as conn:
+                row = conn.execute(
+                    select(self._table).where(self._table.c.identifier == identifier)
+                ).first()
+            if not row:
+                return None
             return self._row_to_verification(row)
 
         return await _run_in_thread(op)

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import secrets
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ...endpoint_registry import Route
-from ...http import APIError, AuthResponse, json_safe, session_cookie_headers
+from ...http import APIError, AuthResponse, session_cookie_headers
 from .service import OAuthService
-from .state import consume_state, set_state
+from .state import consume_state
 
 if TYPE_CHECKING:
     from auth101.auth101 import Auth101
@@ -29,47 +28,42 @@ def register_oauth_endpoints(auth: Auth101) -> None:
     base_url = (getattr(config, "base_url", "") or "").rstrip("/")
     frontend_default = getattr(config, "frontend_callback_default", "") or ""
 
-    async def sign_in_oauth_handler(ctx: Context) -> dict[str, Any]:
+    async def sign_in_oauth_handler(ctx: Context) -> AuthResponse:
+
         body = (ctx.body or {}) if ctx.method == "POST" else {}
         query = ctx.query or {}
         provider = (body.get("provider") or query.get("provider") or "").strip()
-        frontend_callback = (
-            body.get("frontend_callback")
-            or query.get("frontend_callback")
-            or frontend_default
-            or ""
-        ).strip()
+
         if not provider:
             raise APIError.bad_request("provider required")
         if not base_url:
             raise APIError.bad_request("base_url must be set for OAuth")
         callback_path = f"/oauth/callback/{provider}"
         server_redirect_uri = f"{base_url}{callback_path}"
-        state = secrets.token_urlsafe(32)
-        await set_state(state, config.database)
-        url = oauth_service.get_authorize_url(provider, server_redirect_uri, state)
-        body_dict: dict[str, Any] = {
-            "url": url,
-            "state": state,
-            "frontend_callback": frontend_callback,
-        }
-        result = json_safe(body_dict)
-        assert isinstance(result, dict), "json_safe(dict) returns dict"
-        return result
+
+        url = await oauth_service.get_authorize_url(provider, server_redirect_uri)
+        return AuthResponse(status=302, headers=[("Location", url)], body=None)
 
     def make_callback_handler(
         provider_id: str,
     ) -> Callable[[Context], Awaitable[AuthResponse]]:
+
         async def handler(ctx: Context) -> AuthResponse:
             query = ctx.query or {}
             code = query.get("code")
             state = query.get("state")
+
             if not code or not state:
                 raise APIError.bad_request("code and state required")
-            if not await consume_state(state, config.database):
+
+            code_verifier = await consume_state(state, config.database)
+            if not code_verifier:
                 raise APIError.bad_request("Invalid or expired state")
+
             server_redirect_uri = f"{base_url}/oauth/callback/{provider_id}"
-            tokens = await oauth_service.exchange_code(provider_id, code, server_redirect_uri)
+            tokens = await oauth_service.exchange_code(
+                provider_id, code, code_verifier, server_redirect_uri
+            )
             access = tokens.get("access_token")
             if not access:
                 raise APIError.unauthorized("No access token from provider")

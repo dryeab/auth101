@@ -114,6 +114,11 @@ class TokenRepository(ABC):
         pass
 
     @abstractmethod
+    async def get_by_identifier(self, identifier: str) -> Verification | None:
+        """Return the first verification matching identifier, or None if not found."""
+        pass
+
+    @abstractmethod
     async def get_by_identifier_and_value(self, identifier: str, value: str) -> Verification | None:
         """Return the verification matching identifier and value, or None if not found."""
         pass
