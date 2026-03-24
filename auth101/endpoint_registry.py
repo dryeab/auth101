@@ -28,9 +28,6 @@ DEFAULT_CORE_PATHS: dict[str, tuple[str, str]] = {
     "sign_out": ("POST", "/sign-out"),
 }
 
-# Stable order for core slots (resolution order for find_route).
-CORE_ORDER = ("sign_up_email", "sign_in_email", "get_authenticated_user", "sign_out")
-
 
 class Route:
     """A single HTTP route: method, path, and async handler."""
@@ -79,10 +76,10 @@ class EndpointRegistry:
             self._custom.append(route)
 
     def find_route(self, method: str, path: str) -> Route | None:
-        """Resolve (method, path) to a route. Core slots first (in order), then custom."""
+        """Resolve (method, path) to a route. Core endpoints first, then custom."""
         method = method.upper()
         path = path if path.startswith("/") else "/" + path.strip("/")
-        for name in CORE_ORDER:
+        for name in CORE_ENDPOINT_NAMES:
             if name not in self._core:
                 continue
             route = self._core[name]

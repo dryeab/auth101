@@ -23,7 +23,6 @@ class TableDef(TypedDict, total=False):
     """Definition of a single plugin table."""
 
     fields: dict[str, FieldDef]
-    model_name: str | None
     disable_migration: bool
 
 
@@ -61,7 +60,6 @@ def normalize_plugin_schema(schema: dict[str, Any]) -> PluginSchemaDict:
             normalized_fields[field_name] = normalized
         out[table_name] = {
             "fields": normalized_fields,
-            "model_name": table_def.get("model_name"),
             "disable_migration": table_def.get("disable_migration", False),
         }
     return out
