@@ -1,0 +1,65 @@
+import { CodeBlock } from "@/components/ui/code-block";
+
+# Getting Started
+
+Auth101 is an authentication layer you can plug into your app.
+
+Use this page to see a minimal backend setup in Python and how a JS/TS client
+would talk to it.
+
+## Python backend setup
+
+Use the Python SDK to add Auth101 to your backend.
+
+Start by installing the package, then configure it with your database adapter,
+secret key, and any social providers (like Google) you want to support.
+
+The setup example below shows a minimal, but realistic configuration.
+
+<CodeBlock
+  code={`pip install auth101`}
+  language="bash"
+  filename="Terminal"
+/>
+
+<CodeBlock
+  code={`from auth101 import Auth101
+from auth101 import AuthConfig
+from auth101.adapters.db import SQLAlchemyAdapter
+from auth101.plugins import get_demo_plugin
+                
+config = AuthConfig(
+    database=SQLAlchemyAdapter(DATABASE_URL),
+    secret=os.environ.get("SECRET", "your-secret-key-change-in-production"),
+    social_providers={
+        "google": {
+            "client_id": GOOGLE_CLIENT_ID,
+            "client_secret": GOOGLE_CLIENT_SECRET,
+            "prompt": "consent",
+        },
+    },
+    plugins=[get_demo_plugin()],
+    base_url=os.environ.get("AUTH_BASE_URL", "http://localhost:5000/auth"),
+    frontend_callback_default="http://localhost:5173/",
+)
+
+
+auth = Auth101(config)`}
+  language="python"
+  filename="Python"
+/>
+
+## JavaScript / TypeScript client
+
+If you're building a JavaScript or TypeScript client, install the Auth101
+package from npm.
+
+You can then call your backend's Auth101 endpoints from your frontend,
+or build a small client wrapper that talks to your auth API.
+
+<CodeBlock
+  code={`npm install auth101`}
+  language="bash"
+  filename="Terminal"
+/>
+
