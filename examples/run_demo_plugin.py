@@ -32,7 +32,9 @@ async def main():
     auth = Auth101(config)
 
     print("=== 1. HTTP-style: GET /demo-plugin/ping ===")
-    resp = await auth.handle_request(AuthRequest(method="GET", path="/demo-plugin/ping"))
+    resp = await auth.handle_request(
+        AuthRequest(method="GET", path="/demo-plugin/ping")
+    )
     print(f"Response: status={resp.status} body={resp.body}\n")
 
     print("=== 2. HTTP-style: POST /demo-plugin/echo ===")
