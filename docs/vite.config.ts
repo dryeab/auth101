@@ -9,8 +9,8 @@ export default defineConfig({
   plugins: [
     react(),
     mdx({
-      // Allow importing .mdx files as React components
-      extension: /\.mdx?$/,
+      mdExtensions: [".md"],
+      mdxExtensions: [".mdx"],
     }),
     tailwindcss(),
   ],
