@@ -8,6 +8,7 @@ version = "0.3.1"
 description = "Simple email/password authentication for Django, FastAPI, and Flask"
 readme = "README.md"
 authors = [ { name = "Elsai" } ]
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "passlib[argon2]",

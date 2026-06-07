@@ -192,4 +192,4 @@ Please keep changes focused and match the existing code style (Ruff for Python, 
 
 ## License
 
-MIT. See package metadata in [`packages/python/pyproject.toml`](./packages/python/pyproject.toml) and [`packages/client/package.json`](./packages/client/package.json).
+This project is licensed under the [MIT License](./LICENSE).
