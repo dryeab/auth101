@@ -51,8 +51,16 @@ export default function Dashboard() {
                 variant="ghost"
                 size="icon"
                 className="hover:bg-transparent hover:dark:bg-transparent cursor-pointer"
+                asChild
               >
-                <GithubIcon className="text-primary"/>
+                <a
+                  href="https://github.com/ElsaiDeribu/auth101"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="GitHub repository"
+                >
+                  <GithubIcon className="text-primary" />
+                </a>
               </Button>
               <ThemeToggle />
             </div>
