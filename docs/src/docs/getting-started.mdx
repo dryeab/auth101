@@ -1,61 +1,219 @@
 import { CodeBlock } from "@/components/ui/code-block";
+import { DocsTable } from "@/components/ui/docs-table";
 
 # Getting Started
 
-Auth101 is an authentication layer you can plug into your app.
+Auth101 is an authentication layer you mount into your existing Python backend.
+It handles email/password sign-up and sign-in, session management, and OAuth
+social login. A TypeScript client talks to the same HTTP endpoints from your
+frontend.
 
-Use this page to see a minimal backend setup in Python and how a JS/TS client
-would talk to it.
-
-## Python backend setup
-
-Use the Python SDK to add Auth101 to your backend.
-
-Start by installing the package, then configure it with your database adapter,
-secret key, and any social providers (like Google) you want to support.
-
-The setup example below shows a minimal, but realistic configuration.
+## Install the Python package
 
 <CodeBlock
-  code={`pip install auth101`}
+  code={`pip install "auth101[fastapi]"   # FastAPI
+pip install "auth101[flask]"     # Flask
+pip install "auth101[django]"    # Django
+
+# From this monorepo:
+pip install -e "./packages/python[fastapi]"`}
   language="bash"
   filename="Terminal"
 />
 
+## FastAPI example
+
+A complete minimal setup: configure Auth101, then mount it as a router.
+
 <CodeBlock
-  code={`from auth101 import Auth101
-from auth101 import AuthConfig
+  code={`import os
+
+from fastapi import FastAPI
+from auth101 import Auth101, AuthConfig
 from auth101.adapters.db import SQLAlchemyAdapter
-from auth101.plugins import get_demo_plugin
-                
+
+app = FastAPI()
+
 config = AuthConfig(
-    database=SQLAlchemyAdapter(DATABASE_URL),
-    secret=os.environ.get("SECRET", "your-secret-key-change-in-production"),
+    database=SQLAlchemyAdapter(
+        os.environ.get("DATABASE_URL", "sqlite:///./auth.db")
+    ),
+    secret=os.environ["SECRET"],
+    base_url=os.environ.get("AUTH_BASE_URL", "http://localhost:8000/auth"),
     social_providers={
         "google": {
-            "client_id": GOOGLE_CLIENT_ID,
-            "client_secret": GOOGLE_CLIENT_SECRET,
-            "prompt": "consent",
+            "client_id": os.environ["GOOGLE_CLIENT_ID"],
+            "client_secret": os.environ["GOOGLE_CLIENT_SECRET"],
         },
     },
-    plugins=[get_demo_plugin()],
-    base_url=os.environ.get("AUTH_BASE_URL", "http://localhost:5000/auth"),
     frontend_callback_default="http://localhost:5173/",
 )
 
-
-auth = Auth101(config)`}
+auth = Auth101(config)
+app.include_router(auth.fastapi_router(), prefix="/auth", tags=["auth"])`}
   language="python"
-  filename="Python"
+  filename="main.py"
 />
+
+Auth101 is now available under `/auth`. For example:
+`POST http://localhost:8000/auth/sign-up/email`.
+
+### Flask and Django
+
+Mount the same `Auth101` instance on other frameworks:
+
+<CodeBlock
+  code={`# Flask
+app.register_blueprint(auth.flask_router(), url_prefix="/auth")
+
+# Django (in urls.py)
+from django.urls import include, path
+
+urlpatterns = [
+    path("auth/", include(auth.django_urlpatterns())),
+]`}
+  language="python"
+  filename="Mounting"
+/>
+
+## Configuration
+
+`AuthConfig` wires the auth engine to your database and optional features.
+
+<DocsTable
+  columns={[
+    { header: "Field", key: "field" },
+    { header: "Required", key: "required" },
+    { header: "Description", key: "description" },
+  ]}
+  rows={[
+    {
+      field: <code>database</code>,
+      required: "Yes",
+      description: <>Database adapter (use <code>SQLAlchemyAdapter</code>)</>,
+    },
+    {
+      field: <code>secret</code>,
+      required: "Yes",
+      description: "Secret key for the auth core",
+    },
+    {
+      field: <code>base_url</code>,
+      required: "No",
+      description: "Public URL where auth is mounted (required for OAuth)",
+    },
+    {
+      field: <code>session_expires_in_minutes</code>,
+      required: "No",
+      description: "Session lifetime (default: 60)",
+    },
+    {
+      field: <code>social_providers</code>,
+      required: "No",
+      description: "OAuth credentials per provider",
+    },
+    {
+      field: <code>frontend_callback_default</code>,
+      required: "No",
+      description: "Redirect URL after OAuth callback",
+    },
+    {
+      field: <code>plugins</code>,
+      required: "No",
+      description: <>List of <code>Auth101Plugin</code> instances</>,
+    },
+    {
+      field: <code>hooks</code>,
+      required: "No",
+      description: "Global before/after request hooks",
+    },
+  ]}
+/>
+
+`SQLAlchemyAdapter` creates `users`, `sessions`, `accounts`, and
+`verifications` tables automatically on first use.
+
+Built-in OAuth providers: `google`, `github`, `microsoft`, `facebook`,
+`discord`.
+
+## HTTP endpoints
+
+Paths are relative to your mount prefix (for example `/auth`).
+
+<DocsTable
+  columns={[
+    { header: "Method", key: "method" },
+    { header: "Path", key: "path" },
+    { header: "Description", key: "description" },
+  ]}
+  rows={[
+    {
+      method: <code>POST</code>,
+      path: <code>/sign-up/email</code>,
+      description: "Register a new user",
+    },
+    {
+      method: <code>POST</code>,
+      path: <code>/sign-in/email</code>,
+      description: "Sign in with email and password",
+    },
+    {
+      method: <code>POST</code>,
+      path: <code>/sign-out</code>,
+      description: "End the current session",
+    },
+    {
+      method: <code>GET</code>,
+      path: <code>/me</code>,
+      description: "Return the authenticated user",
+    },
+    {
+      method: <><code>GET</code>, <code>POST</code></>,
+      path: <code>/sign-in/social</code>,
+      description: "Start OAuth (redirects to provider)",
+    },
+    {
+      method: <code>GET</code>,
+      path: <code>/oauth/callback/&lt;provider&gt;</code>,
+      description: "OAuth callback (handled by Auth101)",
+    },
+  ]}
+/>
+
+### Sign up
+
+<CodeBlock
+  code={`curl -X POST http://localhost:8000/auth/sign-up/email \\
+  -H "Content-Type: application/json" \\
+  -d '{"email": "user@example.com", "password": "hunter2", "name": "Alice"}'`}
+  language="bash"
+  filename="Terminal"
+/>
+
+Response body contains the user. The session token is set as an HttpOnly cookie
+named `auth101_session`, not in the JSON body.
+
+### Sign in and get session
+
+<CodeBlock
+  code={`# Sign in (sets session cookie)
+curl -X POST http://localhost:8000/auth/sign-in/email \\
+  -H "Content-Type: application/json" \\
+  -d '{"email": "user@example.com", "password": "hunter2"}' \\
+  -c cookies.txt
+
+# Get current user (cookie or Bearer token)
+curl http://localhost:8000/auth/me -b cookies.txt`}
+  language="bash"
+  filename="Terminal"
+/>
+
+You can also send the session token as `Authorization: Bearer <token>`.
 
 ## JavaScript / TypeScript client
 
-If you're building a JavaScript or TypeScript client, install the Auth101
-package from npm.
-
-You can then call your backend's Auth101 endpoints from your frontend,
-or build a small client wrapper that talks to your auth API.
+Install the npm package and create a client pointed at your mounted auth
+prefix.
 
 <CodeBlock
   code={`npm install auth101`}
@@ -63,3 +221,123 @@ or build a small client wrapper that talks to your auth API.
   filename="Terminal"
 />
 
+<CodeBlock
+  code={`import { createAuth101Client } from "auth101"
+
+const auth = createAuth101Client({
+  baseURL: "http://localhost:8000/auth",
+  fetchOptions: { credentials: "include" },
+})`}
+  language="typescript"
+  filename="client.ts"
+/>
+
+`credentials: "include"` is required so the browser sends the HttpOnly session
+cookie on every request.
+
+### Sign up and sign in
+
+<CodeBlock
+  code={`const { data, error } = await auth.signUp({
+  email: "user@example.com",
+  password: "hunter2",
+  name: "Alice",
+})
+
+if (error) {
+  console.error(error.code, error.message)
+} else {
+  console.log(data.user)  // session cookie set by the server
+}
+
+const signIn = await auth.signIn({
+  email: "user@example.com",
+  password: "hunter2",
+})
+
+if (signIn.data) {
+  console.log("Welcome back,", signIn.data.user.email)
+}`}
+  language="typescript"
+  filename="client.ts"
+/>
+
+All methods return `{ data, error }`. Exactly one of them is non-null.
+
+### Session and sign out
+
+<CodeBlock
+  code={`const { data, error } = await auth.getSession()
+
+if (data) {
+  console.log("Logged in as", data.user.email)
+} else {
+  console.log("Not authenticated:", error?.code)
+}
+
+await auth.signOut()`}
+  language="typescript"
+  filename="client.ts"
+/>
+
+### OAuth social login
+
+`base_url` must be set on the Python backend before OAuth works.
+
+<CodeBlock
+  code={`// Navigates to the backend; browser follows the 302 to the provider
+await auth.signInSocial({
+  provider: "google",
+  frontendCallback: "http://localhost:5173/dashboard",
+})`}
+  language="typescript"
+  filename="client.ts"
+/>
+
+After the user approves access, Auth101 handles the callback, sets the session
+cookie, and redirects to `frontendCallback`.
+
+## Error responses
+
+The Python backend returns JSON errors with `code` and `message`:
+
+<CodeBlock
+  code={`{"code": "UNAUTHORIZED", "message": "Invalid credentials"}`}
+  language="json"
+  filename="error.json"
+/>
+
+<DocsTable
+  columns={[
+    { header: "Code", key: "code" },
+    { header: "HTTP status", key: "status" },
+    { header: "Typical cause", key: "cause" },
+  ]}
+  rows={[
+    {
+      code: <code>BAD_REQUEST</code>,
+      status: "400",
+      cause: "Missing or invalid input",
+    },
+    {
+      code: <code>UNAUTHORIZED</code>,
+      status: "401",
+      cause: "Invalid credentials or token",
+    },
+    {
+      code: <code>FORBIDDEN</code>,
+      status: "403",
+      cause: "Access denied",
+    },
+    {
+      code: <code>NOT_FOUND</code>,
+      status: "404",
+      cause: "Unknown route or resource",
+    },
+  ]}
+/>
+
+## Next steps
+
+- Full Python API reference: [`packages/python/README.md`](https://github.com/your-org/auth101/blob/main/packages/python/README.md)
+- TypeScript client details: [`packages/client/README.md`](https://github.com/your-org/auth101/blob/main/packages/client/README.md)

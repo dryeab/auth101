@@ -8,9 +8,8 @@ import {
   Frame,
   GalleryVerticalEnd,
   Map,
-  PieChart,
+  PieChart
   // Settings2,
-  SquareTerminal
 } from "lucide-react";
 import * as React from "react";
 
@@ -50,26 +49,26 @@ const data = {
     }
   ],
   navMain: [
-    {
-      title: "Playground",
-      url: "#",
-      icon: SquareTerminal,
-      isActive: true,
-      items: [
-        {
-          title: "History",
-          url: "#"
-        },
-        {
-          title: "Starred",
-          url: "#"
-        },
-        {
-          title: "Settings",
-          url: "#"
-        }
-      ]
-    },
+    // {
+    //   title: "Playground",
+    //   url: "#",
+    //   icon: SquareTerminal,
+    //   isActive: true,
+    //   items: [
+    //     {
+    //       title: "History",
+    //       url: "#"
+    //     },
+    //     {
+    //       title: "Starred",
+    //       url: "#"
+    //     },
+    //     {
+    //       title: "Settings",
+    //       url: "#"
+    //     }
+    //   ]
+    // },
     // {
     //   title: "Models",
     //   url: "#",
@@ -93,21 +92,10 @@ const data = {
       title: "Documentation",
       url: "#",
       icon: BookOpen,
+      isActive: true,
       items: [
         {
-          title: "Introduction",
-          url: "#"
-        },
-        {
-          title: "Get Started",
-          url: "#"
-        },
-        {
-          title: "Tutorials",
-          url: "#"
-        },
-        {
-          title: "Changelog",
+          title: "Getting Started",
           url: "#"
         }
       ]
