@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "auth101"
@@ -17,7 +17,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev        = ["pytest", "pytest-asyncio", "ruff", "mypy", "pre-commit"]
 fastapi    = ["fastapi", "pydantic"]
 flask      = ["flask"]
 django     = ["django"]
@@ -25,6 +24,12 @@ all        = ["fastapi", "pydantic", "flask", "django"]
 
 [project.scripts]
 auth101 = "auth101.cli:run_cli"
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "ruff", "mypy", "pre-commit"]
+
+[tool.uv]
+package = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
